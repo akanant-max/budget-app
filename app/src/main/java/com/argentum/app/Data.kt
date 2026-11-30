@@ -27,6 +27,25 @@ data class RecurringItem(
     val dayOfMonth: Int,
 )
 
+data class Repayment(val id: Long, val amount: Double, val time: Long, val txnId: Long)
+
+/** lent = true: you lent money out (they owe you). lent = false: you borrowed (you owe them). */
+data class Loan(
+    val id: Long,
+    val person: String,
+    val amount: Double,
+    val lent: Boolean,
+    val note: String,
+    val time: Long,
+    val txnId: Long,
+    val tracked: Boolean, // also recorded in the ledger / balance
+    val payments: List<Repayment>,
+) {
+    val paid get() = payments.sumOf { it.amount }
+    val outstanding get() = (amount - paid).coerceAtLeast(0.0)
+    val settled get() = outstanding <= 0.005
+}
+
 val CATEGORIES = listOf("Food", "Travel", "Books", "Bills", "Fun", "Health", "Other")
 
 object Repo {
@@ -35,6 +54,7 @@ object Repo {
 
     val txns = mutableStateListOf<Txn>()
     val recurring = mutableStateListOf<RecurringItem>()
+    val loans = mutableStateListOf<Loan>()
     /** period key ("yyyy-MM") -> budget entered for that period */
     val budgets = mutableStateListOf<Pair<String, Double>>()
 
@@ -142,6 +162,55 @@ object Repo {
         if (i >= 0) { txns[i] = t; txns.sortByDescending { it.time }; save() }
     }
 
+    // ---------- loans ----------
+    fun addLoan(person: String, amount: Double, lent: Boolean, note: String, tracked: Boolean) {
+        val now = System.currentTimeMillis()
+        var tx = 0L
+        if (tracked) {
+            tx = System.nanoTime()
+            val label = (if (lent) "Lent to " else "Borrowed from ") + person + (if (note.isNotBlank()) " · $note" else "")
+            txns.add(Txn(tx, amount, !lent, if (lent) "Lent" else "Borrowed", label, now))
+            txns.sortByDescending { it.time }
+        }
+        loans.add(0, Loan(System.nanoTime() + 1, person, amount, lent, note, now, tx, tracked, emptyList()))
+        save()
+    }
+
+    fun addRepayment(loanId: Long, amount: Double) {
+        val i = loans.indexOfFirst { it.id == loanId }
+        if (i < 0) return
+        val l = loans[i]
+        val amt = minOf(amount, l.outstanding)
+        if (amt <= 0) return
+        val now = System.currentTimeMillis()
+        var tx = 0L
+        if (l.tracked) {
+            tx = System.nanoTime()
+            txns.add(Txn(tx, amt, l.lent, "Repaid", (if (l.lent) "Repaid by " else "Repaid to ") + l.person, now))
+            txns.sortByDescending { it.time }
+        }
+        loans[i] = l.copy(payments = l.payments + Repayment(System.nanoTime() + 2, amt, now, tx))
+        save()
+    }
+
+    fun removeRepayment(loanId: Long, payId: Long) {
+        val i = loans.indexOfFirst { it.id == loanId }
+        if (i < 0) return
+        val l = loans[i]
+        val p = l.payments.firstOrNull { it.id == payId } ?: return
+        if (p.txnId != 0L) txns.removeAll { it.id == p.txnId }
+        loans[i] = l.copy(payments = l.payments.filter { it.id != payId })
+        save()
+    }
+
+    fun removeLoan(loanId: Long) {
+        val l = loans.firstOrNull { it.id == loanId } ?: return
+        val ids = (listOf(l.txnId) + l.payments.map { it.txnId }).filter { it != 0L }.toSet()
+        txns.removeAll { it.id in ids }
+        loans.removeAll { it.id == loanId }
+        save()
+    }
+
     fun addRecurring(r: RecurringItem) { recurring.add(r); save() }
     fun removeRecurring(id: Long) { recurring.removeAll { it.id == id }; save() }
 
@@ -184,6 +253,17 @@ object Repo {
                     .put("n", it.note).put("c", it.category).put("d", it.dayOfMonth))
             }
         })
+        put("loans", JSONArray().also { a ->
+            loans.forEach { l ->
+                a.put(JSONObject().put("id", l.id).put("p", l.person).put("a", l.amount).put("l", l.lent)
+                    .put("n", l.note).put("t", l.time).put("tx", l.txnId).put("tr", l.tracked)
+                    .put("pay", JSONArray().also { pa ->
+                        l.payments.forEach { r ->
+                            pa.put(JSONObject().put("id", r.id).put("a", r.amount).put("t", r.time).put("tx", r.txnId))
+                        }
+                    }))
+            }
+        })
         put("budgets", JSONArray().also { a ->
             budgets.forEach { a.put(JSONObject().put("k", it.first).put("b", it.second)) }
         })
@@ -196,12 +276,23 @@ object Repo {
     }
 
     fun fromJson(o: JSONObject) {
-        txns.clear(); recurring.clear(); budgets.clear()
+        txns.clear(); recurring.clear(); budgets.clear(); loans.clear()
         o.optJSONArray("txns")?.let { a -> for (i in 0 until a.length()) txns.add(txnFrom(a.getJSONObject(i))) }
         o.optJSONArray("recurring")?.let { a ->
             for (i in 0 until a.length()) a.getJSONObject(i).let {
                 recurring.add(RecurringItem(it.getLong("id"), it.getDouble("a"), it.getBoolean("in"),
                     it.optString("n"), it.optString("c", "Other"), it.getInt("d")))
+            }
+        }
+        o.optJSONArray("loans")?.let { a ->
+            for (i in 0 until a.length()) a.getJSONObject(i).let { j ->
+                val pays = j.optJSONArray("pay")?.let { pa ->
+                    (0 until pa.length()).map { k ->
+                        pa.getJSONObject(k).let { Repayment(it.getLong("id"), it.getDouble("a"), it.getLong("t"), it.optLong("tx", 0L)) }
+                    }
+                } ?: emptyList()
+                loans.add(Loan(j.getLong("id"), j.getString("p"), j.getDouble("a"), j.getBoolean("l"),
+                    j.optString("n"), j.getLong("t"), j.optLong("tx", 0L), j.optBoolean("tr", false), pays))
             }
         }
         o.optJSONArray("budgets")?.let { a ->

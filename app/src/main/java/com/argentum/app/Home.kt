@@ -28,7 +28,7 @@ import androidx.compose.ui.unit.sp
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
 fun HomeScreen(onLedger: () -> Unit, onReport: () -> Unit, onSettings: () -> Unit,
-               prefill: Prefill? = null, onPrefillUsed: () -> Unit = {}) {
+               prefill: Prefill? = null, onPrefillUsed: () -> Unit = {}, onLoans: () -> Unit = {}) {
     val key = Repo.currentKey()
     val hasBudget = Repo.budgetFor(key) != null
     val f = if (hasBudget) Repo.fraction(key) else 0.6f
@@ -57,6 +57,7 @@ fun HomeScreen(onLedger: () -> Unit, onReport: () -> Unit, onSettings: () -> Uni
                     color = MaterialTheme.colorScheme.onBackground.copy(alpha = 0.8f))
                 Spacer(Modifier.weight(1f))
                 IconButton(onClick = onLedger) { Icon(Icons.Default.Receipt, "Ledger") }
+                IconButton(onClick = onLoans) { Icon(Icons.Default.SwapHoriz, "Loans") }
                 IconButton(onClick = onReport) { Icon(Icons.Default.BarChart, "Report") }
                 IconButton(onClick = onSettings) { Icon(Icons.Default.Settings, "Settings") }
             }
