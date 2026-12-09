@@ -71,21 +71,26 @@ fun SettingsScreen(onBack: () -> Unit, onLockChanged: () -> Unit) {
             navigationIcon = { IconButton(onClick = onBack) { Icon(Icons.AutoMirrored.Filled.ArrowBack, "Back") } })
     }) { pad ->
         Column(Modifier.padding(pad).padding(horizontal = 16.dp).verticalScroll(rememberScrollState())) {
+            ProfilesSection()
+
             Section("Money")
             Text("Currency", Modifier.padding(top = 4.dp))
             FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                 CURRENCIES.forEach { c -> FilterChip(Repo.currency == c, { Repo.currency = c; Repo.save() }, { Text(c) }) }
             }
             Row { Spacer(Modifier.height(4.dp)) }
-            RowItem("This month's budget", Repo.budgetFor(Repo.currentKey())?.let { money(it) } ?: "Not set") { budgetDialog = true }
-            Stepper("Month starts on day", Repo.periodStartDay, 1..28) { Repo.periodStartDay = it; Repo.save() }
-            SwitchRow("Roll leftover into next month", Repo.rollover) { Repo.rollover = it; Repo.save() }
+            RowItem(if (Repo.oneOff) "Total budget" else "This month's budget", Repo.budgetFor(Repo.currentKey())?.let { money(it) } ?: "Not set") { budgetDialog = true }
+            if (!Repo.oneOff) {
+                Stepper("Month starts on day", Repo.periodStartDay, 1..28) { Repo.periodStartDay = it; Repo.save() }
+                SwitchRow("Roll leftover into next month", Repo.rollover) { Repo.rollover = it; Repo.save() }
+            }
             RowItem("Savings jar", if (Repo.goalTarget > 0) "${Repo.goalName.ifBlank { "Goal" }} · ${money(Repo.goalSaved)}/${money(Repo.goalTarget)}" else "Not set") { goalDialog = true }
             if (Repo.goalTarget > 0) {
                 LinearProgressIndicator(progress = { (Repo.goalSaved / Repo.goalTarget).toFloat().coerceIn(0f, 1f) },
                     modifier = Modifier.fillMaxWidth().padding(vertical = 6.dp), color = Gold)
             }
 
+            if (!Repo.oneOff) {
             Section("Recurring")
             Repo.recurring.forEach { r ->
                 ListItem(
@@ -99,6 +104,9 @@ fun SettingsScreen(onBack: () -> Unit, onLockChanged: () -> Unit) {
                     })
             }
             TextButton(onClick = { recDialog = true }) { Text("+ Add recurring entry") }
+            }
+
+            SpreadSection()
 
             Section("Look & privacy")
             Text("Theme")
@@ -168,25 +176,25 @@ fun SettingsScreen(onBack: () -> Unit, onLockChanged: () -> Unit) {
     }
 }
 
-@Composable private fun Section(t: String) {
+@Composable fun Section(t: String) {
     Text(t, fontSize = 15.sp, fontWeight = FontWeight.Bold, color = MaterialTheme.colorScheme.primary,
         modifier = Modifier.padding(top = 22.dp, bottom = 6.dp))
 }
 
-@Composable private fun RowItem(title: String, value: String, onClick: () -> Unit) {
+@Composable fun RowItem(title: String, value: String, onClick: () -> Unit) {
     Row(Modifier.fillMaxWidth().clickable(onClick = onClick).padding(vertical = 12.dp),
         horizontalArrangement = Arrangement.SpaceBetween) {
         Text(title); Text(value, color = MaterialTheme.colorScheme.onSurface.copy(alpha = 0.6f))
     }
 }
 
-@Composable private fun SwitchRow(title: String, on: Boolean, onChange: (Boolean) -> Unit) {
+@Composable fun SwitchRow(title: String, on: Boolean, onChange: (Boolean) -> Unit) {
     Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween, verticalAlignment = Alignment.CenterVertically) {
         Text(title, Modifier.weight(1f)); Switch(on, onChange)
     }
 }
 
-@Composable private fun Stepper(title: String, v: Int, range: IntRange, onChange: (Int) -> Unit) {
+@Composable fun Stepper(title: String, v: Int, range: IntRange, onChange: (Int) -> Unit) {
     Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween, verticalAlignment = Alignment.CenterVertically) {
         Text(title)
         Row(verticalAlignment = Alignment.CenterVertically) {

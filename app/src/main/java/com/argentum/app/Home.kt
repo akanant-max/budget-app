@@ -1,41 +1,36 @@
 package com.argentum.app
 
 import androidx.compose.foundation.background
+import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.rememberScrollState
-import androidx.compose.foundation.shape.CircleShape
-import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.foundation.verticalScroll
-import androidx.compose.foundation.clickable
-import androidx.compose.foundation.layout.ExperimentalLayoutApi
-import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.*
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.KeyboardType
-import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
 fun HomeScreen(onLedger: () -> Unit, onReport: () -> Unit, onSettings: () -> Unit,
-               prefill: Prefill? = null, onPrefillUsed: () -> Unit = {}, onLoans: () -> Unit = {}) {
+               prefill: Prefill? = null, onPrefillUsed: () -> Unit = {}, onLoans: () -> Unit = {},
+               onPeople: () -> Unit = {}) {
     val key = Repo.currentKey()
     val hasBudget = Repo.budgetFor(key) != null
     val f = if (hasBudget) Repo.fraction(key) else 0.6f
     val dark = isDarkNow()
     val (top, bottom) = moodBackground(f, dark)
     var sheet by remember { mutableStateOf<Boolean?>(null) } // false = spend, true = add
-    var budgetDialog by remember { mutableStateOf(!hasBudget) }
+    var budgetDialog by remember(Repo.activeId) { mutableStateOf(!hasBudget) }
     var lastUndo by remember { mutableStateOf<Txn?>(null) }
     val snack = remember { SnackbarHostState() }
 
@@ -53,11 +48,10 @@ fun HomeScreen(onLedger: () -> Unit, onReport: () -> Unit, onSettings: () -> Uni
     Box(Modifier.fillMaxSize().background(Brush.verticalGradient(listOf(top, bottom)))) {
         Column(Modifier.fillMaxSize().systemBarsPadding().padding(horizontal = 20.dp)) {
             Row(Modifier.fillMaxWidth().padding(top = 8.dp), verticalAlignment = Alignment.CenterVertically) {
-                Text("Argentum", fontSize = 20.sp, fontWeight = FontWeight.SemiBold,
-                    color = MaterialTheme.colorScheme.onBackground.copy(alpha = 0.8f))
-                Spacer(Modifier.weight(1f))
+                ProfileSwitcher(onManage = onSettings, modifier = Modifier.weight(1f))
                 IconButton(onClick = onLedger) { Icon(Icons.Default.Receipt, "Ledger") }
                 IconButton(onClick = onLoans) { Icon(Icons.Default.SwapHoriz, "Loans") }
+                IconButton(onClick = onPeople) { Icon(Icons.Default.People, "People") }
                 IconButton(onClick = onReport) { Icon(Icons.Default.BarChart, "Report") }
                 IconButton(onClick = onSettings) { Icon(Icons.Default.Settings, "Settings") }
             }
@@ -72,12 +66,17 @@ fun HomeScreen(onLedger: () -> Unit, onReport: () -> Unit, onSettings: () -> Uni
                     fontSize = 52.sp, fontWeight = FontWeight.Bold, color = moodColor(f)
                 )
                 if (hasBudget) {
-                    Text("of ${money(Repo.total(key))} · ${Repo.daysLeft(key)} days left",
-                        color = MaterialTheme.colorScheme.onBackground.copy(alpha = 0.6f))
-                    Spacer(Modifier.height(6.dp))
-                    Text("Safe to spend today: ${money(Repo.safeToSpend(key).coerceAtLeast(0.0))}",
-                        color = MaterialTheme.colorScheme.onBackground.copy(alpha = 0.85f),
-                        fontWeight = FontWeight.Medium)
+                    Text(
+                        if (Repo.openEnded) "of ${money(Repo.total(key))}"
+                        else "of ${money(Repo.total(key))} · ${Repo.daysLeft(key)} days left",
+                        color = MaterialTheme.colorScheme.onBackground.copy(alpha = 0.6f)
+                    )
+                    if (!Repo.openEnded) {
+                        Spacer(Modifier.height(6.dp))
+                        Text("Safe to spend today: ${money(Repo.safeToSpend(key).coerceAtLeast(0.0))}",
+                            color = MaterialTheme.colorScheme.onBackground.copy(alpha = 0.85f),
+                            fontWeight = FontWeight.Medium)
+                    }
                 }
             }
             Spacer(Modifier.weight(1f))
@@ -121,16 +120,33 @@ fun TxnSheet(isIncome: Boolean, existing: Txn? = null, onDismiss: () -> Unit,
     }
     var note by remember { mutableStateOf(existing?.note ?: initialNote) }
     var cat by remember { mutableStateOf(existing?.category ?: if (isIncome) "Income" else "Food") }
+    // spreading added money over days
+    var spread by remember { mutableStateOf(false) }
+    var daysText by remember { mutableStateOf(Repo.spreadDefaultDays.toString()) }
+    // paying for other people
+    var showPeople by remember { mutableStateOf(false) }
+    val people = remember { mutableStateListOf<String>() }
+    val known = remember { mutableStateListOf<String>().apply { addAll(Repo.knownPeople()) } }
+    var newName by remember { mutableStateOf("") }
+    var inclMe by remember { mutableStateOf(true) }
+
     val amt = amountText.toDoubleOrNull() ?: 0.0
+    val days = daysText.toIntOrNull() ?: 0
+    val spreading = isIncome && existing == null && spread
+    val effective = if (spreading) spreadShareNow(amt, days, System.currentTimeMillis()) else amt
     val key = Repo.currentKey()
     val bal = Repo.remaining(key) + (existing?.let { if (it.isIncome) -it.amount else it.amount } ?: 0.0)
-    val after = if (isIncome) bal + amt else bal - amt
-    val total = Repo.total(key) + (if (isIncome) amt else 0.0)
+    val after = if (isIncome) bal + effective else bal - effective
+    val total = Repo.total(key) + (if (isIncome) effective else 0.0)
     val afterFrac = if (total > 0) (after / total).toFloat().coerceIn(0f, 1f) else 0f
+    val linked = existing?.let { e -> Repo.favors.filter { it.txnId == e.id }.map { it.person } } ?: emptyList()
 
     ModalBottomSheet(onDismissRequest = onDismiss) {
         Column(Modifier.padding(horizontal = 20.dp).padding(bottom = 28.dp).verticalScroll(rememberScrollState())) {
             Text(if (isIncome) "Add money" else "Spend", fontSize = 20.sp, fontWeight = FontWeight.SemiBold)
+            if (Repo.profiles.size > 1) {
+                Text("in ${Repo.active.name}", fontSize = 13.sp, color = MaterialTheme.colorScheme.primary)
+            }
             Spacer(Modifier.height(12.dp))
             OutlinedTextField(
                 amountText, { amountText = it.filter { c -> c.isDigit() || c == '.' } },
@@ -142,12 +158,31 @@ fun TxnSheet(isIncome: Boolean, existing: Txn? = null, onDismiss: () -> Unit,
             Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceEvenly) {
                 Text(money(bal), color = Gold, fontWeight = FontWeight.Bold, fontSize = 18.sp)
                 Text(if (isIncome) "+" else "−", fontSize = 18.sp)
-                Text(money(amt), color = if (isIncome) IncomeGreen else Brown, fontWeight = FontWeight.Bold, fontSize = 18.sp)
+                Text(money(effective), color = if (isIncome) IncomeGreen else Brown, fontWeight = FontWeight.Bold, fontSize = 18.sp)
                 Text("=", fontSize = 18.sp)
                 Text(money(after), color = moodColor(afterFrac), fontWeight = FontWeight.Bold, fontSize = 18.sp)
             }
+
+            if (isIncome && existing == null) {
+                Spacer(Modifier.height(8.dp))
+                Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+                    Text("Spread it over days", Modifier.weight(1f))
+                    Switch(spread, { spread = it })
+                }
+                if (spread) {
+                    OutlinedTextField(
+                        daysText, { daysText = it.filter { c -> c.isDigit() }.take(4) },
+                        label = { Text("Days") }, singleLine = true,
+                        keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number),
+                        modifier = Modifier.fillMaxWidth()
+                    )
+                    Text(spreadPreview(amt, days, System.currentTimeMillis()), fontSize = 13.sp,
+                        color = MaterialTheme.colorScheme.primary, modifier = Modifier.padding(top = 4.dp))
+                }
+            }
+
             Spacer(Modifier.height(12.dp))
-            OutlinedTextField(note, { note = it }, label = { Text("What was it for? (optional)") },
+            OutlinedTextField(note, { note = it }, label = { Text(if (isIncome) "Note (optional)" else "What was it for? (optional)") },
                 singleLine = true, modifier = Modifier.fillMaxWidth())
             Spacer(Modifier.height(10.dp))
             if (!isIncome) {
@@ -156,15 +191,65 @@ fun TxnSheet(isIncome: Boolean, existing: Txn? = null, onDismiss: () -> Unit,
                         FilterChip(cat == c, { cat = c }, { Text(c) })
                     }
                 }
+                Spacer(Modifier.height(6.dp))
+                if (existing == null) {
+                    TextButton(onClick = { showPeople = !showPeople }) {
+                        Text(if (showPeople) "Hide people" else "Paid for someone? (optional)")
+                    }
+                    if (showPeople) {
+                        Row(Modifier.horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                            known.forEach { n ->
+                                FilterChip(n in people, { if (n in people) people.remove(n) else people.add(n) }, { Text(n) })
+                            }
+                        }
+                        Row(verticalAlignment = Alignment.CenterVertically) {
+                            OutlinedTextField(newName, { newName = it }, label = { Text("Add a name") }, singleLine = true,
+                                modifier = Modifier.weight(1f))
+                            TextButton(enabled = newName.isNotBlank(), onClick = {
+                                val n = newName.trim()
+                                if (known.none { it.equals(n, true) }) known.add(0, n)
+                                val real = known.first { it.equals(n, true) }
+                                if (real !in people) people.add(real)
+                                newName = ""
+                            }) { Text("Add") }
+                        }
+                        Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+                            Text("I had a share too", Modifier.weight(1f))
+                            Switch(inclMe, { inclMe = it })
+                        }
+                        if (people.isNotEmpty() && amt > 0) {
+                            val share = amt / (people.size + if (inclMe) 1 else 0)
+                            Text("Counts as ${money(share)} you covered for each of them.", fontSize = 13.sp,
+                                color = MaterialTheme.colorScheme.primary)
+                        }
+                    }
+                } else if (linked.isNotEmpty()) {
+                    Text("Paid for: ${linked.joinToString()}", fontSize = 13.sp,
+                        color = MaterialTheme.colorScheme.onSurface.copy(alpha = 0.6f))
+                }
                 Spacer(Modifier.height(10.dp))
             }
             Button(
                 onClick = {
-                    onSave(Txn(existing?.id ?: System.nanoTime(), amt, isIncome, note.trim(), cat,
-                        existing?.time ?: System.currentTimeMillis()))
+                    if (spreading) {
+                        Repo.addSpread(amt, days, System.currentTimeMillis(), note.trim())
+                        onDismiss()
+                    } else {
+                        val t = Txn(existing?.id ?: System.nanoTime(), amt, isIncome, note.trim(), cat,
+                            existing?.time ?: System.currentTimeMillis())
+                        if (!isIncome && existing == null && people.isNotEmpty()) Repo.tagSpend(t, people.toList(), inclMe)
+                        onSave(t)
+                    }
                 },
-                enabled = amt > 0, modifier = Modifier.fillMaxWidth().height(52.dp)
-            ) { Text(if (existing != null) "Save changes" else if (isIncome) "Add" else "Log spend") }
+                enabled = amt > 0 && (!spreading || days > 0), modifier = Modifier.fillMaxWidth().height(52.dp)
+            ) {
+                Text(when {
+                    existing != null -> "Save changes"
+                    spreading -> "Spread it"
+                    isIncome -> "Add"
+                    else -> "Log spend"
+                })
+            }
             if (onDelete != null) {
                 TextButton(onClick = onDelete, modifier = Modifier.fillMaxWidth()) {
                     Text("Delete entry", color = MaterialTheme.colorScheme.error)
@@ -176,20 +261,38 @@ fun TxnSheet(isIncome: Boolean, existing: Txn? = null, onDismiss: () -> Unit,
 
 @Composable
 fun BudgetDialog(key: String, onDone: () -> Unit) {
-    var text by remember { mutableStateOf(Repo.budgetFor(key)?.let { "%.2f".format(it).removeSuffix(".00") } ?: "") }
+    var text by remember(key) { mutableStateOf(Repo.manualBudget(key)?.let { numText(it) } ?: "") }
+    var spreading by remember { mutableStateOf(false) }
+    val fromSpreads = Repo.spreadFor(key)
+    val value = text.toDoubleOrNull()
+    if (spreading) {
+        SpreadDialog {
+            spreading = false
+            if (Repo.budgetFor(key) != null) { Repo.applyRecurring(); onDone() }
+        }
+        return
+    }
     AlertDialog(
         onDismissRequest = { if (Repo.budgetFor(key) != null) onDone() },
-        title = { Text("This month's budget") },
+        title = { Text(if (key == POT) "Total budget" else "This month's budget") },
         text = {
-            OutlinedTextField(
-                text, { text = it.filter { c -> c.isDigit() || c == '.' } },
-                prefix = { Text(Repo.currency) }, singleLine = true,
-                keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Decimal)
-            )
+            Column {
+                OutlinedTextField(
+                    text, { text = it.filter { c -> c.isDigit() || c == '.' } },
+                    prefix = { Text(Repo.currency) }, singleLine = true,
+                    label = { Text(if (fromSpreads > 0) "Extra on top" else "Amount") },
+                    keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Decimal)
+                )
+                if (fromSpreads > 0) {
+                    Text("${money(fromSpreads)} already comes from money you spread over days.",
+                        fontSize = 13.sp, color = MaterialTheme.colorScheme.primary, modifier = Modifier.padding(top = 6.dp))
+                }
+                TextButton(onClick = { spreading = true }) { Text("Spread an amount over days instead") }
+            }
         },
         confirmButton = {
-            TextButton(enabled = (text.toDoubleOrNull() ?: 0.0) > 0, onClick = {
-                Repo.setBudget(key, text.toDouble()); Repo.applyRecurring(); onDone()
+            TextButton(enabled = value != null && (value > 0 || fromSpreads > 0), onClick = {
+                Repo.setBudget(key, value ?: 0.0); Repo.applyRecurring(); onDone()
             }) { Text("Set") }
         },
         dismissButton = { if (Repo.budgetFor(key) != null) TextButton(onClick = onDone) { Text("Cancel") } }

@@ -23,7 +23,9 @@ class ArgentumWidget : AppWidgetProvider() {
             if (has) {
                 v.setTextViewText(R.id.w_amount, money(Repo.remaining(key)))
                 v.setTextColor(R.id.w_amount, moodColor(Repo.fraction(key)).toArgb())
-                v.setTextViewText(R.id.w_sub, "Safe today ${money(Repo.safeToSpend(key).coerceAtLeast(0.0))}")
+                val prefix = if (Repo.profiles.size > 1) "${Repo.active.name} · " else ""
+                v.setTextViewText(R.id.w_sub, prefix + if (Repo.openEnded) "left of ${money(Repo.total(key))}"
+                    else "Safe today ${money(Repo.safeToSpend(key).coerceAtLeast(0.0))}")
             } else {
                 v.setTextViewText(R.id.w_amount, "Argentum")
                 v.setTextViewText(R.id.w_sub, "Tap to set your budget")

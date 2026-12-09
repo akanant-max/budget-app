@@ -69,10 +69,10 @@ fun LedgerScreen(onBack: () -> Unit) {
     }) { pad ->
         Column(Modifier.padding(pad).padding(horizontal = 16.dp)) {
             Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.fillMaxWidth()) {
-                IconButton(onClick = { key = Repo.prevKey(key) }) { Icon(Icons.Default.ChevronLeft, "Previous month") }
+                if (!Repo.oneOff) IconButton(onClick = { key = Repo.prevKey(key) }) { Icon(Icons.Default.ChevronLeft, "Previous month") }
                 Text(monthLabel(key), Modifier.weight(1f), fontSize = 18.sp, fontWeight = FontWeight.SemiBold,
                     textAlign = androidx.compose.ui.text.style.TextAlign.Center)
-                IconButton(onClick = { key = nextKey(key) }, enabled = key < Repo.currentKey()) {
+                if (!Repo.oneOff) IconButton(onClick = { key = nextKey(key) }, enabled = key < Repo.currentKey()) {
                     Icon(Icons.Default.ChevronRight, "Next month")
                 }
             }
@@ -88,7 +88,7 @@ fun LedgerScreen(onBack: () -> Unit) {
                 Row(Modifier.horizontalScroll(rememberScrollState()).padding(vertical = 6.dp),
                     horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                     FilterChip(catFilter == null, { catFilter = null }, { Text("All") })
-                    CATEGORIES.forEach { c -> FilterChip(catFilter == c, { catFilter = if (catFilter == c) null else c }, { Text(c) }) }
+                    (CATEGORIES + all.map { it.category }).distinct().forEach { c -> FilterChip(catFilter == c, { catFilter = if (catFilter == c) null else c }, { Text(c) }) }
                 }
             }
             Text(
@@ -96,6 +96,16 @@ fun LedgerScreen(onBack: () -> Unit) {
                 color = if (tab == 0) Brown else IncomeGreen, fontWeight = FontWeight.Bold,
                 modifier = Modifier.padding(vertical = 6.dp)
             )
+            if (tab == 1) {
+                Repo.spreads.forEach { sp ->
+                    val share = spreadShareFor(sp, key)
+                    if (share > 0.005) Text(
+                        "Spread: ${money(share)} here, from ${money(sp.amount)} over ${sp.days} days" +
+                            (if (sp.note.isNotBlank()) " · ${sp.note}" else ""),
+                        fontSize = 13.sp, color = IncomeGreen, modifier = Modifier.padding(bottom = 4.dp)
+                    )
+                }
+            }
             if (list.isEmpty()) {
                 Box(Modifier.fillMaxSize(), Alignment.Center) { Text("Nothing here yet", color = Color.Gray) }
             } else LazyColumn {
@@ -129,11 +139,13 @@ fun LedgerScreen(onBack: () -> Unit) {
 }
 
 fun monthLabel(key: String): String {
+    if (key == POT) return Repo.active.name
     val names = listOf("Jan","Feb","Mar","Apr","May","Jun","Jul","Aug","Sep","Oct","Nov","Dec")
     return names[key.substring(5, 7).toInt() - 1] + " " + key.substring(0, 4)
 }
 
 fun nextKey(key: String): String {
+    if (key == POT) return POT
     var y = key.substring(0, 4).toInt()
     var m = key.substring(5, 7).toInt()
     m += 1

@@ -69,7 +69,7 @@ fun ReportScreen(onBack: () -> Unit) {
 
     Scaffold(topBar = {
         TopAppBar(
-            title = { Text("Month report") },
+            title = { Text(if (Repo.oneOff) "Budget report" else "Month report") },
             navigationIcon = { IconButton(onClick = onBack) { Icon(Icons.AutoMirrored.Filled.ArrowBack, "Back") } },
             actions = {
                 IconButton(onClick = {
@@ -80,9 +80,9 @@ fun ReportScreen(onBack: () -> Unit) {
     }) { pad ->
         Column(Modifier.padding(pad).padding(horizontal = 16.dp).verticalScroll(rememberScrollState())) {
             Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.fillMaxWidth()) {
-                IconButton(onClick = { key = Repo.prevKey(key) }) { Icon(Icons.Default.ChevronLeft, "Previous") }
+                if (!Repo.oneOff) IconButton(onClick = { key = Repo.prevKey(key) }) { Icon(Icons.Default.ChevronLeft, "Previous") }
                 Text(monthLabel(key), Modifier.weight(1f), fontSize = 18.sp, fontWeight = FontWeight.SemiBold, textAlign = TextAlign.Center)
-                IconButton(onClick = { key = nextKey(key) }, enabled = key < Repo.currentKey()) { Icon(Icons.Default.ChevronRight, "Next") }
+                if (!Repo.oneOff) IconButton(onClick = { key = nextKey(key) }, enabled = key < Repo.currentKey()) { Icon(Icons.Default.ChevronRight, "Next") }
             }
             if (Repo.budgetFor(key) == null && txs.isEmpty()) {
                 Text("No data for this month.", Modifier.padding(24.dp))
@@ -98,9 +98,9 @@ fun ReportScreen(onBack: () -> Unit) {
                 Text("Heaviest day: ${money(h.value)}")
             }
             val pct = if (opening + earned > 0) (spent / (opening + earned) * 100).toInt() else 0
-            Text("You used $pct% of your money this month.", Modifier.padding(top = 4.dp))
+            Text("You used $pct% of your money ${if (key == POT) "so far" else "this month"}.", Modifier.padding(top = 4.dp))
 
-            if (key == Repo.currentKey() && Repo.budgetFor(key) != null) {
+            if (key == Repo.currentKey() && Repo.budgetFor(key) != null && !Repo.openEnded) {
                 val st = streak()
                 Text("🔥 $st day${if (st == 1) "" else "s"} within your daily allowance",
                     Modifier.padding(top = 10.dp), fontWeight = FontWeight.Medium)

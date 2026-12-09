@@ -56,7 +56,7 @@ fun LoanSheet(lent: Boolean, onDismiss: () -> Unit) {
                     Text("Update my balance")
                     Text(
                         if (lent) "Logs it as money going out now, and repayments as money coming in."
-                        else "Logs it as money coming in now, and repayments as money going out.",
+                        else "Logs it as money coming in now. Paying it back is always logged as an expense.",
                         fontSize = 12.sp, color = MaterialTheme.colorScheme.onSurface.copy(alpha = 0.6f)
                     )
                 }
