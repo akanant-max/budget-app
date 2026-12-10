@@ -47,6 +47,7 @@ fun reportText(key: String): String {
 @Composable
 fun ReportScreen(onBack: () -> Unit) {
     var key by remember { mutableStateOf(Repo.currentKey()) }
+    var allowance by remember { mutableStateOf(false) }
     val ctx = LocalContext.current
     val spent = Repo.spent(key)
     val earned = Repo.earned(key)
@@ -93,6 +94,9 @@ fun ReportScreen(onBack: () -> Unit) {
             StatRow("Spent", "−" + money(spent), Brown)
             StatRow("Left", money(left), moodColor(f))
             Spacer(Modifier.height(8.dp))
+            OutlinedButton(onClick = { allowance = true }, modifier = Modifier.fillMaxWidth().padding(vertical = 6.dp)) {
+                Text("Allowance report for parents")
+            }
             Text("Average spend per day: ${money(spent / days)}")
             heaviest?.let { h ->
                 Text("Heaviest day: ${money(h.value)}")
@@ -116,10 +120,16 @@ fun ReportScreen(onBack: () -> Unit) {
             byCat.forEach { (c, v) ->
                 Row(Modifier.fillMaxWidth().padding(vertical = 4.dp), verticalAlignment = Alignment.CenterVertically) {
                     Text(c, Modifier.width(72.dp))
+                    val lim = Repo.limitFor(c)
                     Box(Modifier.weight(1f).height(14.dp).clip(RoundedCornerShape(7.dp)).background(Color.Gray.copy(alpha = 0.2f))) {
-                        Box(Modifier.fillMaxHeight().fillMaxWidth((v / maxV).toFloat().coerceIn(0.02f, 1f)).background(Brown))
+                        if (lim != null) {
+                            Box(Modifier.fillMaxHeight().fillMaxWidth((v / lim).toFloat().coerceIn(0.02f, 1f))
+                                .background(moodColor(((lim - v) / lim).toFloat().coerceIn(0f, 1f))))
+                        } else {
+                            Box(Modifier.fillMaxHeight().fillMaxWidth((v / maxV).toFloat().coerceIn(0.02f, 1f)).background(Brown))
+                        }
                     }
-                    Text(money(v), Modifier.padding(start = 8.dp), fontSize = 13.sp)
+                    Text(money(v) + (Repo.limitFor(c)?.let { " / ${money(it)}" } ?: ""), Modifier.padding(start = 8.dp), fontSize = 13.sp)
                 }
             }
             if (txs.isNotEmpty()) {
@@ -132,6 +142,7 @@ fun ReportScreen(onBack: () -> Unit) {
             Spacer(Modifier.height(24.dp))
         }
     }
+    if (allowance) AllowanceSheet(key) { allowance = false }
 }
 
 @Composable

@@ -240,7 +240,7 @@ fun ExchangeSheet(initialPerson: String, onDismiss: () -> Unit) {
                 }
                 if (logSpend) {
                     FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                        CATEGORIES.forEach { c -> FilterChip(cat == c, { cat = c }, { Text(c) }) }
+                        Repo.allCategories().forEach { c -> FilterChip(cat == c, { cat = c }, { Text(c) }) }
                     }
                 }
             }

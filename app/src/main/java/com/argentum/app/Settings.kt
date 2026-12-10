@@ -108,6 +108,8 @@ fun SettingsScreen(onBack: () -> Unit, onLockChanged: () -> Unit) {
 
             SpreadSection()
 
+            CategoriesSection()
+
             Section("Look & privacy")
             Text("Theme")
             Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
@@ -118,6 +120,9 @@ fun SettingsScreen(onBack: () -> Unit, onLockChanged: () -> Unit) {
             SwitchRow("Lock app with fingerprint / PIN", Repo.lockOn) { Repo.lockOn = it; Repo.save(); onLockChanged() }
 
             Section("Reminder")
+            SwitchRow("Loan due-date reminders", Repo.loanRemindersOn) {
+                Repo.loanRemindersOn = it; Repo.save(); LoanDue.schedule(ctx)
+            }
             SwitchRow("Monthly balance reminder", Repo.reminderOn) {
                 Repo.reminderOn = it; Repo.save(); Reminders.schedule(ctx)
             }
@@ -226,7 +231,7 @@ private fun RecurringDialog(onDone: () -> Unit) {
                 OutlinedTextField(note, { note = it }, label = { Text("Name (e.g. Netflix)") }, singleLine = true)
                 Stepper("Day of month", day, 1..28) { day = it }
                 if (!income) FlowRow(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-                    CATEGORIES.forEach { c -> FilterChip(cat == c, { cat = c }, { Text(c) }) }
+                    Repo.allCategories().forEach { c -> FilterChip(cat == c, { cat = c }, { Text(c) }) }
                 }
             }
         },

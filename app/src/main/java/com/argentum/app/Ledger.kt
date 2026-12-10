@@ -88,7 +88,7 @@ fun LedgerScreen(onBack: () -> Unit) {
                 Row(Modifier.horizontalScroll(rememberScrollState()).padding(vertical = 6.dp),
                     horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                     FilterChip(catFilter == null, { catFilter = null }, { Text("All") })
-                    (CATEGORIES + all.map { it.category }).distinct().forEach { c -> FilterChip(catFilter == c, { catFilter = if (catFilter == c) null else c }, { Text(c) }) }
+                    (Repo.allCategories() + all.map { it.category }).distinct().forEach { c -> FilterChip(catFilter == c, { catFilter = if (catFilter == c) null else c }, { Text(c) }) }
                 }
             }
             Text(
@@ -112,7 +112,7 @@ fun LedgerScreen(onBack: () -> Unit) {
                 items(list, key = { it.id }) { t ->
                     ListItem(
                         headlineContent = { Text(t.note.ifBlank { t.category }) },
-                        supportingContent = { Text("${t.category} · ${df.format(t.time)}") },
+                        supportingContent = { Text("${t.category} · ${df.format(t.time)}" + if (!t.isIncome && Repo.isOwn(t)) " · own" else "") },
                         trailingContent = {
                             Text((if (t.isIncome) "+" else "−") + money(t.amount),
                                 color = if (t.isIncome) IncomeGreen else Brown, fontWeight = FontWeight.SemiBold)

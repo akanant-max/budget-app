@@ -36,6 +36,7 @@ object Reminders {
         )
         am.cancel(pi)
         if (Repo.reminderOn) am.setAndAllowWhileIdle(AlarmManager.RTC_WAKEUP, nextTrigger(), pi)
+        LoanDue.schedule(ctx)
     }
 
     fun notifyNow(ctx: Context) {

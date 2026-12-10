@@ -5,12 +5,26 @@ import org.json.JSONObject
 
 fun txnJson(t: Txn): JSONObject = JSONObject()
     .put("id", t.id).put("a", t.amount).put("in", t.isIncome)
-    .put("n", t.note).put("c", t.category).put("t", t.time)
+    .put("n", t.note).put("c", t.category).put("t", t.time).put("own", t.own)
 
 fun txnFrom(o: JSONObject) = Txn(
     o.getLong("id"), o.getDouble("a"), o.getBoolean("in"),
-    o.optString("n"), o.optString("c", "Other"), o.getLong("t")
+    o.optString("n"), o.optString("c", "Other"), o.getLong("t"), o.optBoolean("own", false)
 )
+
+fun loansFrom(a: JSONArray): List<Loan> = (0 until a.length()).map { i ->
+    a.getJSONObject(i).let { j ->
+        val pays = j.optJSONArray("pay")?.let { pa ->
+            (0 until pa.length()).map { k ->
+                pa.getJSONObject(k).let { Repayment(it.getLong("id"), it.getDouble("a"), it.getLong("t"), it.optLong("tx", 0L)) }
+            }
+        } ?: emptyList()
+        Loan(j.getLong("id"), j.getString("p"), j.getDouble("a"), j.getBoolean("l"),
+            j.optString("n"), j.getLong("t"), j.optLong("tx", 0L), j.optBoolean("tr", false), pays, j.optLong("due", 0L))
+    }
+}
+
+private fun strings(a: JSONArray?): List<String> = a?.let { (0 until it.length()).map { i -> it.getString(i) } } ?: emptyList()
 
 /** settings shared by all profiles, plus the profile list */
 fun Repo.globalJson(): JSONObject = JSONObject().apply {
@@ -18,6 +32,7 @@ fun Repo.globalJson(): JSONObject = JSONObject().apply {
     put("remOn", reminderOn); put("remDay", reminderDay); put("remHour", reminderHour)
     put("lock", lockOn); put("nudgeOn", nudgeOn); put("nudgeMode", nudgeMode); put("autofillOn", autofillOn)
     put("spreadDays", spreadDefaultDays); put("spreadAmount", spreadDefaultAmount)
+    put("customCats", JSONArray(customCats.toList())); put("loanRem", loanRemindersOn)
     put("active", activeId)
     put("profiles", JSONArray().also { a ->
         profiles.forEach {
@@ -35,6 +50,8 @@ fun Repo.loadGlobal(o: JSONObject) {
     autofillOn = o.optBoolean("autofillOn", false)
     spreadDefaultDays = o.optInt("spreadDays", 30).coerceAtLeast(1)
     spreadDefaultAmount = o.optDouble("spreadAmount", 0.0)
+    customCats.clear(); customCats.addAll(strings(o.optJSONArray("customCats")))
+    loanRemindersOn = o.optBoolean("loanRem", true)
     o.optJSONArray("profiles")?.let { a ->
         profiles.clear()
         for (i in 0 until a.length()) a.getJSONObject(i).let {
@@ -58,7 +75,7 @@ fun Repo.profileJson(): JSONObject = JSONObject().apply {
     put("loans", JSONArray().also { a ->
         loans.forEach { l ->
             a.put(JSONObject().put("id", l.id).put("p", l.person).put("a", l.amount).put("l", l.lent)
-                .put("n", l.note).put("t", l.time).put("tx", l.txnId).put("tr", l.tracked)
+                .put("n", l.note).put("t", l.time).put("tx", l.txnId).put("tr", l.tracked).put("due", l.due)
                 .put("pay", JSONArray().also { pa ->
                     l.payments.forEach { r ->
                         pa.put(JSONObject().put("id", r.id).put("a", r.amount).put("t", r.time).put("tx", r.txnId))
@@ -81,6 +98,15 @@ fun Repo.profileJson(): JSONObject = JSONObject().apply {
                 .put("n", it.note).put("t", it.time).put("tx", it.txnId))
         }
     })
+    put("ownCats", JSONArray(ownCats.toList()))
+    put("limits", JSONArray().also { a -> catLimits.forEach { a.put(JSONObject().put("c", it.first).put("l", it.second)) } })
+    put("splitMembers", JSONArray(splitMembers.toList()))
+    put("splitExp", JSONArray().also { a ->
+        splitExpenses.forEach {
+            a.put(JSONObject().put("id", it.id).put("py", it.payer).put("a", it.amount).put("n", it.note)
+                .put("t", it.time).put("am", JSONArray(it.among)).put("tx", it.txnId).put("st", it.settle))
+        }
+    })
     put("startDay", periodStartDay); put("rollover", rollover)
     put("goalName", goalName); put("goalTarget", goalTarget); put("goalSaved", goalSaved)
     put("lastRec", lastRecurringKey)
@@ -88,6 +114,18 @@ fun Repo.profileJson(): JSONObject = JSONObject().apply {
 
 fun Repo.loadProfile(o: JSONObject) {
     txns.clear(); recurring.clear(); budgets.clear(); loans.clear(); spreads.clear(); favors.clear()
+    ownCats.clear(); catLimits.clear(); splitMembers.clear(); splitExpenses.clear()
+    ownCats.addAll(strings(o.optJSONArray("ownCats")))
+    splitMembers.addAll(strings(o.optJSONArray("splitMembers")))
+    o.optJSONArray("limits")?.let { a ->
+        for (i in 0 until a.length()) a.getJSONObject(i).let { catLimits.add(it.getString("c") to it.getDouble("l")) }
+    }
+    o.optJSONArray("splitExp")?.let { a ->
+        for (i in 0 until a.length()) a.getJSONObject(i).let {
+            splitExpenses.add(SplitExpense(it.getLong("id"), it.getString("py"), it.getDouble("a"), it.optString("n"),
+                it.getLong("t"), strings(it.optJSONArray("am")), it.optLong("tx", 0L), it.optBoolean("st", false)))
+        }
+    }
     o.optJSONArray("txns")?.let { a -> for (i in 0 until a.length()) txns.add(txnFrom(a.getJSONObject(i))) }
     o.optJSONArray("recurring")?.let { a ->
         for (i in 0 until a.length()) a.getJSONObject(i).let {
@@ -95,17 +133,7 @@ fun Repo.loadProfile(o: JSONObject) {
                 it.optString("n"), it.optString("c", "Other"), it.getInt("d")))
         }
     }
-    o.optJSONArray("loans")?.let { a ->
-        for (i in 0 until a.length()) a.getJSONObject(i).let { j ->
-            val pays = j.optJSONArray("pay")?.let { pa ->
-                (0 until pa.length()).map { k ->
-                    pa.getJSONObject(k).let { Repayment(it.getLong("id"), it.getDouble("a"), it.getLong("t"), it.optLong("tx", 0L)) }
-                }
-            } ?: emptyList()
-            loans.add(Loan(j.getLong("id"), j.getString("p"), j.getDouble("a"), j.getBoolean("l"),
-                j.optString("n"), j.getLong("t"), j.optLong("tx", 0L), j.optBoolean("tr", false), pays))
-        }
-    }
+    o.optJSONArray("loans")?.let { loans.addAll(loansFrom(it)) }
     o.optJSONArray("budgets")?.let { a ->
         for (i in 0 until a.length()) a.getJSONObject(i).let { budgets.add(it.getString("k") to it.getDouble("b")) }
     }

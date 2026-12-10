@@ -25,6 +25,8 @@ fun LoanSheet(lent: Boolean, onDismiss: () -> Unit) {
     var amountText by remember { mutableStateOf("") }
     var note by remember { mutableStateOf("") }
     var tracked by remember { mutableStateOf(true) }
+    var due by remember { mutableStateOf(0L) }
+    var pickingDue by remember { mutableStateOf(false) }
     val amt = amountText.toDoubleOrNull() ?: 0.0
     val known = remember { Repo.loans.map { it.person.trim() }.filter { it.isNotEmpty() }.distinct().take(10) }
 
@@ -62,14 +64,20 @@ fun LoanSheet(lent: Boolean, onDismiss: () -> Unit) {
                 }
                 Switch(tracked, { tracked = it })
             }
+            Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+                Text(if (due > 0) "Due ${fmtDate(due)}" else "No due date", Modifier.weight(1f))
+                if (due > 0) TextButton(onClick = { due = 0L }) { Text("Clear") }
+                TextButton(onClick = { pickingDue = true }) { Text(if (due > 0) "Change" else "Set due date") }
+            }
             Spacer(Modifier.height(14.dp))
             Button(
-                onClick = { Repo.addLoan(person.trim(), amt, lent, note.trim(), tracked); onDismiss() },
+                onClick = { Repo.addLoan(person.trim(), amt, lent, note.trim(), tracked, due); onDismiss() },
                 enabled = person.isNotBlank() && amt > 0,
                 modifier = Modifier.fillMaxWidth().height(52.dp)
             ) { Text("Save") }
         }
     }
+    if (pickingDue) PickDate(if (due > 0) due else System.currentTimeMillis() + 7 * DAY_MS, { due = it }) { pickingDue = false }
 }
 
 @OptIn(ExperimentalMaterial3Api::class)
@@ -78,6 +86,7 @@ fun LoanDetailSheet(id: Long, onDismiss: () -> Unit) {
     val loan = Repo.loans.firstOrNull { it.id == id } ?: return
     var amountText by remember { mutableStateOf("") }
     var confirmDelete by remember { mutableStateOf(false) }
+    var pickingDue by remember { mutableStateOf(false) }
     val df = remember { SimpleDateFormat("d MMM yyyy", Locale.getDefault()) }
     val accent = if (loan.lent) IncomeGreen else Brown
     val amt = amountText.toDoubleOrNull() ?: 0.0
@@ -98,6 +107,18 @@ fun LoanDetailSheet(id: Long, onDismiss: () -> Unit) {
                     progress = { (loan.paid / loan.amount).toFloat().coerceIn(0f, 1f) },
                     color = accent, modifier = Modifier.fillMaxWidth().padding(vertical = 10.dp)
                 )
+            }
+
+            if (!loan.settled) {
+                Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+                    val d = loan.daysOverdue()
+                    Text(
+                        dueLabel(loan) ?: "No due date", Modifier.weight(1f),
+                        color = if (d != null && d > 0) MaterialTheme.colorScheme.error else MaterialTheme.colorScheme.onSurface
+                    )
+                    if (loan.due > 0) TextButton(onClick = { Repo.setLoanDue(loan.id, 0L) }) { Text("Clear") }
+                    TextButton(onClick = { pickingDue = true }) { Text(if (loan.due > 0) "Change" else "Set due date") }
+                }
             }
 
             if (loan.payments.isNotEmpty()) {
@@ -140,6 +161,9 @@ fun LoanDetailSheet(id: Long, onDismiss: () -> Unit) {
         }
     }
 
+    if (pickingDue) PickDate(if (loan.due > 0) loan.due else System.currentTimeMillis() + 7 * DAY_MS,
+        { Repo.setLoanDue(loan.id, it) }) { pickingDue = false }
+
     if (confirmDelete) AlertDialog(
         onDismissRequest = { confirmDelete = false },
         title = { Text("Delete this loan?") },
@@ -152,4 +176,15 @@ fun LoanDetailSheet(id: Long, onDismiss: () -> Unit) {
         },
         dismissButton = { TextButton(onClick = { confirmDelete = false }) { Text("Cancel") } }
     )
+}
+
+/** "Due 12 Jan 2027", "Due today", "Overdue by 3 days"; null if no due date */
+fun dueLabel(l: Loan): String? {
+    val d = l.daysOverdue() ?: return null
+    return when {
+        d > 0 -> "Overdue by $d day${if (d == 1) "" else "s"}"
+        d == 0 -> "Due today"
+        d == -1 -> "Due tomorrow"
+        else -> "Due ${fmtDate(l.due)}"
+    }
 }

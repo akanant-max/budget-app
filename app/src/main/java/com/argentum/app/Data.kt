@@ -16,6 +16,7 @@ data class Txn(
     val note: String,
     val category: String,
     val time: Long,
+    val own: Boolean = false, // paid from my own money: left out of the allowance report
 )
 
 data class RecurringItem(
@@ -40,12 +41,32 @@ data class Loan(
     val txnId: Long,
     val tracked: Boolean, // also recorded in the ledger / balance
     val payments: List<Repayment>,
+    val due: Long = 0L, // 0 = no due date
 ) {
     val paid get() = payments.sumOf { it.amount }
     val outstanding get() = (amount - paid).coerceAtLeast(0.0)
     val settled get() = outstanding <= 0.005
     val settledAt get() = payments.maxOfOrNull { it.time } ?: time
+    /** whole days past the due date; negative = days still to go; null = no due date */
+    fun daysOverdue(now: Long = System.currentTimeMillis()): Int? =
+        if (due <= 0L) null else ((startOfDay(now) - startOfDay(due)) / DAY_MS).toInt()
 }
+
+const val ME = "@me"
+
+/** A shared cost in a group split. payer / among use ME for yourself. settle = a payment between two people. */
+data class SplitExpense(
+    val id: Long,
+    val payer: String,
+    val amount: Double,
+    val note: String,
+    val time: Long,
+    val among: List<String>,
+    val txnId: Long,
+    val settle: Boolean,
+)
+
+fun who(n: String) = if (n == ME) "You" else n
 
 /** An amount spread evenly over a number of days from a start day (e.g. an advance meant to last 4 months). */
 data class Spread(val id: Long, val amount: Double, val days: Int, val start: Long, val note: String) {
@@ -94,6 +115,8 @@ object Repo {
     var autofillOn by mutableStateOf(false)
     var spreadDefaultDays by mutableStateOf(30)
     var spreadDefaultAmount by mutableStateOf(0.0) // 0 = no default amount
+    val customCats = mutableStateListOf<String>()
+    var loanRemindersOn by mutableStateOf(true)
 
     // ---------- the active profile's data ----------
     val txns = mutableStateListOf<Txn>()
@@ -103,6 +126,12 @@ object Repo {
     val budgets = mutableStateListOf<Pair<String, Double>>()
     val spreads = mutableStateListOf<Spread>()
     val favors = mutableStateListOf<Favor>()
+    /** categories that are always "my own money" (kept out of the allowance report) */
+    val ownCats = mutableStateListOf<String>()
+    /** category -> spending limit per period */
+    val catLimits = mutableStateListOf<Pair<String, Double>>()
+    val splitMembers = mutableStateListOf<String>()
+    val splitExpenses = mutableStateListOf<SplitExpense>()
     var periodStartDay by mutableStateOf(1)
     var rollover by mutableStateOf(false)
     var goalName by mutableStateOf("")
@@ -237,6 +266,33 @@ object Repo {
         save()
     }
 
+    // ---------- categories ----------
+    fun allCategories(): List<String> = (CATEGORIES + customCats).distinct()
+    fun isOwn(t: Txn) = t.own || t.category in ownCats
+    fun limitFor(cat: String): Double? = catLimits.firstOrNull { it.first == cat }?.second
+    fun catSpent(key: String, cat: String) =
+        txns.filter { !it.isIncome && it.category == cat && periodKey(it.time) == key }.sumOf { it.amount }
+
+    fun setLimit(cat: String, v: Double?) {
+        catLimits.removeAll { it.first == cat }
+        if (v != null && v > 0) catLimits.add(cat to v)
+        save()
+    }
+
+    fun setOwnCat(cat: String, own: Boolean) {
+        ownCats.remove(cat)
+        if (own) ownCats.add(cat)
+        save()
+    }
+
+    fun addCustomCat(name: String) {
+        val n = name.trim()
+        if (n.isEmpty() || allCategories().any { it.equals(n, true) }) return
+        customCats.add(n); save()
+    }
+
+    fun removeCustomCat(name: String) { customCats.remove(name); save() }
+
     // ---------- amounts spread over days ----------
     fun addSpread(amount: Double, days: Int, start: Long, note: String) {
         if (amount <= 0 || days <= 0) return
@@ -247,16 +303,106 @@ object Repo {
     fun removeSpread(id: Long) { spreads.removeAll { it.id == id }; save() }
 
     // ---------- loans ----------
-    fun addLoan(person: String, amount: Double, lent: Boolean, note: String, tracked: Boolean) {
+    fun addLoan(person: String, amount: Double, lent: Boolean, note: String, tracked: Boolean,
+                due: Long = 0L, logPrincipal: Boolean = tracked) {
         val now = System.currentTimeMillis()
         var tx = 0L
-        if (tracked) {
+        if (logPrincipal) {
             tx = System.nanoTime()
             val label = (if (lent) "Lent to " else "Borrowed from ") + person + (if (note.isNotBlank()) " · $note" else "")
             txns.add(Txn(tx, amount, !lent, if (lent) "Lent" else "Borrowed", label, now))
             txns.sortByDescending { it.time }
         }
-        loans.add(0, Loan(System.nanoTime() + 1, person, amount, lent, note, now, tx, tracked, emptyList()))
+        loans.add(0, Loan(System.nanoTime() + 1, person, amount, lent, note, now, tx, tracked, emptyList(), due))
+        save()
+    }
+
+    fun setLoanDue(loanId: Long, due: Long) {
+        val i = loans.indexOfFirst { it.id == loanId }
+        if (i >= 0) { loans[i] = loans[i].copy(due = due); save() }
+    }
+
+    /** open loans with a due date across every budget (for reminders) */
+    fun allDueLoans(): List<Pair<Profile, Loan>> = profiles.flatMap { p ->
+        val ls = if (p.id == activeId) loans.toList()
+            else readProfile(p.id).optJSONArray("loans")?.let { loansFrom(it) } ?: emptyList()
+        ls.filter { !it.settled && it.due > 0 }.map { p to it }
+    }
+
+    // ---------- split bills ----------
+    fun addSplitMember(name: String) {
+        val n = name.trim()
+        if (n.isEmpty() || n == ME || splitMembers.any { it.equals(n, true) }) return
+        splitMembers.add(n); save()
+    }
+
+    fun removeSplitMember(name: String) { splitMembers.remove(name); save() }
+
+    /** if you paid and logInLedger is on, it is also logged as your spend */
+    fun addSplitExpense(payer: String, amount: Double, note: String, among: List<String>, logInLedger: Boolean, cat: String) {
+        if (amount <= 0 || among.isEmpty()) return
+        val now = System.currentTimeMillis()
+        var tx = 0L
+        if (payer == ME && logInLedger) {
+            tx = System.nanoTime()
+            txns.add(Txn(tx, amount, false, note.ifBlank { "Group: ${active.name}" }, cat, now))
+            txns.sortByDescending { it.time }
+        }
+        splitExpenses.add(0, SplitExpense(System.nanoTime() + 1, payer, amount, note, now, among, tx, false))
+        save()
+    }
+
+    fun removeSplitExpense(id: Long) {
+        val e = splitExpenses.firstOrNull { it.id == id } ?: return
+        if (e.txnId != 0L) txns.removeAll { it.id == e.txnId }
+        splitExpenses.removeAll { it.id == id }
+        save()
+    }
+
+    fun clearSplit() { splitExpenses.clear(); save() }
+
+    /** person -> (paid - share); positive = is owed money */
+    fun splitBalances(): Map<String, Double> {
+        val b = mutableMapOf<String, Double>()
+        splitExpenses.forEach { e ->
+            b[e.payer] = (b[e.payer] ?: 0.0) + e.amount
+            val share = e.amount / e.among.size
+            e.among.forEach { m -> b[m] = (b[m] ?: 0.0) - share }
+        }
+        return b
+    }
+
+    /** fewest payments that settle everyone: (from, to, amount) */
+    fun settlements(): List<Triple<String, String, Double>> {
+        val bal = splitBalances()
+        val debtors = bal.filter { it.value < -0.5 }.map { it.key to -it.value }.sortedByDescending { it.second }.toMutableList()
+        val creditors = bal.filter { it.value > 0.5 }.map { it.key to it.value }.sortedByDescending { it.second }.toMutableList()
+        val out = mutableListOf<Triple<String, String, Double>>()
+        var i = 0; var j = 0
+        while (i < debtors.size && j < creditors.size) {
+            val pay = minOf(debtors[i].second, creditors[j].second)
+            out.add(Triple(debtors[i].first, creditors[j].first, pay))
+            debtors[i] = debtors[i].first to debtors[i].second - pay
+            creditors[j] = creditors[j].first to creditors[j].second - pay
+            if (debtors[i].second < 0.5) i++
+            if (creditors[j].second < 0.5) j++
+        }
+        return out
+    }
+
+    /** record a payment that settles (part of) a debt; money you pay or receive goes in the ledger */
+    fun settleSplit(from: String, to: String, amount: Double, toLoans: Boolean) {
+        val now = System.currentTimeMillis()
+        val group = active.name
+        if (toLoans) {
+            if (to == ME) addLoan(from, amount, lent = true, note = "Split · $group", tracked = true, logPrincipal = false)
+            if (from == ME) addLoan(to, amount, lent = false, note = "Split · $group", tracked = false)
+        } else {
+            if (to == ME) txns.add(Txn(System.nanoTime(), amount, true, "Settled up by $from", "Repaid", now))
+            if (from == ME) txns.add(Txn(System.nanoTime(), amount, false, "Settled up with $to", "Repaid", now))
+            txns.sortByDescending { it.time }
+        }
+        splitExpenses.add(0, SplitExpense(System.nanoTime() + 3, from, amount, "Settled up", now, listOf(to), 0L, true))
         save()
     }
 
@@ -340,7 +486,7 @@ object Repo {
     }
 
     // ---------- profiles ----------
-    private fun readProfile(id: String): JSONObject =
+    fun readProfile(id: String): JSONObject =
         prefs.getString("p_$id", null)?.let { runCatching { JSONObject(it) }.getOrNull() } ?: JSONObject()
 
     fun switchProfile(id: String) {

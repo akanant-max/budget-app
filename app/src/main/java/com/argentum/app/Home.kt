@@ -40,7 +40,9 @@ fun HomeScreen(onLedger: () -> Unit, onReport: () -> Unit, onSettings: () -> Uni
 
     LaunchedEffect(lastUndo) {
         val u = lastUndo ?: return@LaunchedEffect
-        val r = snack.showSnackbar("Logged ${money(u.amount)}", "Undo", duration = SnackbarDuration.Short)
+        val over = !u.isIncome && Repo.limitFor(u.category)?.let { Repo.catSpent(Repo.currentKey(), u.category) > it } == true
+        val msg = "Logged ${money(u.amount)}" + if (over) " · ${u.category} is over its limit" else ""
+        val r = snack.showSnackbar(msg, "Undo", duration = SnackbarDuration.Short)
         if (r == SnackbarResult.ActionPerformed) Repo.remove(u.id)
         lastUndo = null
     }
@@ -119,6 +121,7 @@ fun TxnSheet(isIncome: Boolean, existing: Txn? = null, onDismiss: () -> Unit,
         mutableStateOf((existing?.amount ?: initialAmount)?.let { "%.2f".format(it).removeSuffix(".00") } ?: "")
     }
     var note by remember { mutableStateOf(existing?.note ?: initialNote) }
+    var own by remember { mutableStateOf(existing?.own ?: false) }
     var cat by remember { mutableStateOf(existing?.category ?: if (isIncome) "Income" else "Food") }
     // spreading added money over days
     var spread by remember { mutableStateOf(false) }
@@ -187,9 +190,23 @@ fun TxnSheet(isIncome: Boolean, existing: Txn? = null, onDismiss: () -> Unit,
             Spacer(Modifier.height(10.dp))
             if (!isIncome) {
                 FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                    CATEGORIES.forEach { c ->
+                    Repo.allCategories().forEach { c ->
                         FilterChip(cat == c, { cat = c }, { Text(c) })
                     }
+                }
+                val extra = amt - (existing?.takeIf { it.category == cat }?.amount ?: 0.0)
+                limitLine(cat, extra)?.let { (text, frac) ->
+                    Text(text, fontSize = 13.sp, color = if (frac <= 0f) MaterialTheme.colorScheme.error else moodColor(frac),
+                        fontWeight = FontWeight.Medium, modifier = Modifier.padding(top = 6.dp))
+                }
+                val catOwn = cat in Repo.ownCats
+                Row(Modifier.fillMaxWidth().padding(top = 4.dp), verticalAlignment = Alignment.CenterVertically) {
+                    Column(Modifier.weight(1f)) {
+                        Text("Paid from my own money")
+                        Text(if (catOwn) "$cat is always your own" else "Left out of the allowance report",
+                            fontSize = 12.sp, color = MaterialTheme.colorScheme.onSurface.copy(alpha = 0.6f))
+                    }
+                    Switch(own || catOwn, { own = it }, enabled = !catOwn)
                 }
                 Spacer(Modifier.height(6.dp))
                 if (existing == null) {
@@ -236,7 +253,7 @@ fun TxnSheet(isIncome: Boolean, existing: Txn? = null, onDismiss: () -> Unit,
                         onDismiss()
                     } else {
                         val t = Txn(existing?.id ?: System.nanoTime(), amt, isIncome, note.trim(), cat,
-                            existing?.time ?: System.currentTimeMillis())
+                            existing?.time ?: System.currentTimeMillis(), own = own && !isIncome)
                         if (!isIncome && existing == null && people.isNotEmpty()) Repo.tagSpend(t, people.toList(), inclMe)
                         onSave(t)
                     }

@@ -20,7 +20,7 @@ import java.util.Locale
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
-fun LoansScreen(onBack: () -> Unit) {
+fun LoansScreen(onBack: () -> Unit, onSplit: () -> Unit = {}) {
     var tab by remember { mutableStateOf(0) } // 0 = lent to, 1 = borrowed from, 2 = cleared
     var adding by remember { mutableStateOf(false) }
     var openId by remember { mutableStateOf<Long?>(null) }
@@ -32,7 +32,8 @@ fun LoansScreen(onBack: () -> Unit) {
         topBar = {
             TopAppBar(
                 title = { Text("Loans") },
-                navigationIcon = { IconButton(onClick = onBack) { Icon(Icons.AutoMirrored.Filled.ArrowBack, "Back") } }
+                navigationIcon = { IconButton(onClick = onBack) { Icon(Icons.AutoMirrored.Filled.ArrowBack, "Back") } },
+                actions = { TextButton(onClick = onSplit) { Text("Split bills") } }
             )
         },
         floatingActionButton = {
@@ -131,6 +132,12 @@ private fun LoanCard(l: Loan, accent: Color, df: SimpleDateFormat, cleared: Bool
                 fontSize = 13.sp, color = MaterialTheme.colorScheme.onSurface.copy(alpha = 0.6f),
                 modifier = Modifier.padding(top = 2.dp)
             )
+            if (!cleared) dueLabel(l)?.let { label ->
+                val d = l.daysOverdue() ?: 0
+                Text(label, fontSize = 13.sp, fontWeight = if (d >= 0) FontWeight.SemiBold else FontWeight.Normal,
+                    color = if (d > 0) MaterialTheme.colorScheme.error else MaterialTheme.colorScheme.onSurface.copy(alpha = 0.7f),
+                    modifier = Modifier.padding(top = 2.dp))
+            }
             if (!cleared && l.paid > 0) {
                 LinearProgressIndicator(
                     progress = { (l.paid / l.amount).toFloat().coerceIn(0f, 1f) },

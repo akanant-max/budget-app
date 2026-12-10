@@ -48,7 +48,9 @@ class MainActivity : FragmentActivity() {
                 } else when (screen) {
                     "ledger" -> { androidx.activity.compose.BackHandler { screen = "home" }; LedgerScreen { screen = "home" } }
                     "people" -> { androidx.activity.compose.BackHandler { screen = "home" }; PeopleScreen { screen = "home" } }
-                    "loans" -> { androidx.activity.compose.BackHandler { screen = "home" }; LoansScreen { screen = "home" } }
+                    "loans" -> { androidx.activity.compose.BackHandler { screen = "home" }
+                        LoansScreen(onBack = { screen = "home" }, onSplit = { screen = "split" }) }
+                    "split" -> { androidx.activity.compose.BackHandler { screen = "loans" }; SplitScreen { screen = "loans" } }
                     "report" -> { androidx.activity.compose.BackHandler { screen = "home" }; ReportScreen { screen = "home" } }
                     "settings" -> { androidx.activity.compose.BackHandler { screen = "home" }
                         SettingsScreen({ screen = "home" }, { unlocked = true }) }
