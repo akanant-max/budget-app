@@ -93,6 +93,11 @@ fun ReportScreen(onBack: () -> Unit) {
             StatRow("Income added", "+" + money(earned), IncomeGreen)
             StatRow("Spent", "−" + money(spent), Brown)
             StatRow("Left", money(left), moodColor(f))
+            val aside = Repo.setAside(key)
+            if (aside > 0) {
+                StatRow("Set aside for recurring", "−" + money(aside), Brown)
+                StatRow("In hand", money(left - aside), moodColor(Repo.handFraction(key)))
+            }
             Spacer(Modifier.height(8.dp))
             OutlinedButton(onClick = { allowance = true }, modifier = Modifier.fillMaxWidth().padding(vertical = 6.dp)) {
                 Text("Allowance report for parents")

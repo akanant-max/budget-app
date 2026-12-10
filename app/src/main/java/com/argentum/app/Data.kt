@@ -236,7 +236,7 @@ object Repo {
         if (t <= 0) return 0f
         return (remaining(key) / t).toFloat().coerceIn(0f, 1f)
     }
-    fun safeToSpend(key: String = currentKey()) = remaining(key) / daysLeft(key)
+    fun safeToSpend(key: String = currentKey()) = inHand(key) / daysLeft(key)
 
     // ---------- ledger ----------
     fun setBudget(key: String, amount: Double) {
@@ -461,28 +461,78 @@ object Repo {
     }
 
     // ---------- recurring ----------
-    fun addRecurring(r: RecurringItem) { recurring.add(r); save() }
+    /** "itemId|periodKey" for each recurring entry already posted to the ledger */
+    val postedRec = mutableStateListOf<String>()
+
+    private fun recTag(r: RecurringItem, key: String) = "${r.id}|$key"
+
+    /** the date this item falls on inside a monthly period */
+    fun recurringDate(r: RecurringItem, key: String): Long {
+        val start = periodStartMillis(key)
+        val c = Calendar.getInstance().apply { timeInMillis = start }
+        c.set(Calendar.DAY_OF_MONTH, minOf(r.dayOfMonth, c.getActualMaximum(Calendar.DAY_OF_MONTH)))
+        if (c.timeInMillis < start) {
+            c.set(Calendar.DAY_OF_MONTH, 1); c.add(Calendar.MONTH, 1)
+            c.set(Calendar.DAY_OF_MONTH, minOf(r.dayOfMonth, c.getActualMaximum(Calendar.DAY_OF_MONTH)))
+        }
+        return c.timeInMillis
+    }
+
+    /** a new item starts from its next due date, so nothing is back-posted */
+    fun addRecurring(r: RecurringItem) {
+        recurring.add(r)
+        if (!oneOff) {
+            val key = currentKey()
+            if (recurringDate(r, key) <= System.currentTimeMillis()) postedRec.add(recTag(r, key))
+        }
+        save()
+    }
+
     fun removeRecurring(id: Long) { recurring.removeAll { it.id == id }; save() }
 
-    /** post this period's recurring entries once */
+    /** post each recurring entry on its own due day (once per period) */
     fun applyRecurring() {
         if (oneOff) return
         val key = currentKey()
-        if (lastRecurringKey == key) return
-        if (budgetFor(key) != null) {
-            val start = periodStartMillis(key)
-            recurring.forEach { r ->
-                val c = Calendar.getInstance().apply { timeInMillis = start }
-                c.set(Calendar.DAY_OF_MONTH, minOf(r.dayOfMonth, c.getActualMaximum(Calendar.DAY_OF_MONTH)))
-                var when_ = c.timeInMillis
-                if (when_ < start) when_ = start
-                if (when_ > System.currentTimeMillis()) when_ = System.currentTimeMillis()
-                txns.add(Txn(System.nanoTime(), r.amount, r.isIncome, r.note, r.category, when_))
-            }
-            txns.sortByDescending { it.time }
-            lastRecurringKey = key
-            save()
+        if (budgetFor(key) == null) return
+        var changed = false
+        if (lastRecurringKey == key) {
+            // older versions posted the whole month up front: don't post this month's again
+            recurring.forEach { r -> if (recTag(r, key) !in postedRec) postedRec.add(recTag(r, key)) }
+            lastRecurringKey = ""
+            changed = true
         }
+        val now = System.currentTimeMillis()
+        recurring.forEach { r ->
+            val tag = recTag(r, key)
+            val date = recurringDate(r, key)
+            if (tag !in postedRec && date <= now) {
+                txns.add(Txn(System.nanoTime(), r.amount, r.isIncome, r.note.ifBlank { r.category }, r.category, date))
+                postedRec.add(tag)
+                changed = true
+            }
+        }
+        val prev = prevKey(key)
+        if (postedRec.removeAll { !it.endsWith("|$key") && !it.endsWith("|$prev") }) changed = true
+        if (changed) { txns.sortByDescending { it.time }; save() }
+    }
+
+    /** recurring expenses still to come this period, with their dates */
+    fun upcomingRecurring(key: String = currentKey()): List<Pair<RecurringItem, Long>> {
+        if (oneOff || key != currentKey()) return emptyList()
+        return recurring.filter { !it.isIncome && recTag(it, key) !in postedRec }
+            .map { it to recurringDate(it, key) }.sortedBy { it.second }
+    }
+
+    fun setAside(key: String = currentKey()) = upcomingRecurring(key).sumOf { it.first.amount }
+
+    /** what you can actually spend: balance minus recurring bills still due this period */
+    fun inHand(key: String = currentKey()) = remaining(key) - setAside(key)
+
+    fun handFraction(key: String = currentKey()): Float {
+        val t = total(key)
+        if (t <= 0) return 0f
+        return (inHand(key) / t).toFloat().coerceIn(0f, 1f)
     }
 
     // ---------- profiles ----------

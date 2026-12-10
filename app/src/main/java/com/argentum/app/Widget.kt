@@ -21,8 +21,8 @@ class ArgentumWidget : AppWidgetProvider() {
             val has = Repo.budgetFor(key) != null
             val v = RemoteViews(ctx.packageName, R.layout.widget)
             if (has) {
-                v.setTextViewText(R.id.w_amount, money(Repo.remaining(key)))
-                v.setTextColor(R.id.w_amount, moodColor(Repo.fraction(key)).toArgb())
+                v.setTextViewText(R.id.w_amount, money(Repo.inHand(key)))
+                v.setTextColor(R.id.w_amount, moodColor(Repo.handFraction(key)).toArgb())
                 val prefix = if (Repo.profiles.size > 1) "${Repo.active.name} · " else ""
                 v.setTextViewText(R.id.w_sub, prefix + if (Repo.openEnded) "left of ${money(Repo.total(key))}"
                     else "Safe today ${money(Repo.safeToSpend(key).coerceAtLeast(0.0))}")

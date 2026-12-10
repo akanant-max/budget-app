@@ -110,11 +110,13 @@ fun Repo.profileJson(): JSONObject = JSONObject().apply {
     put("startDay", periodStartDay); put("rollover", rollover)
     put("goalName", goalName); put("goalTarget", goalTarget); put("goalSaved", goalSaved)
     put("lastRec", lastRecurringKey)
+    put("recPosted", JSONArray(postedRec.toList()))
 }
 
 fun Repo.loadProfile(o: JSONObject) {
     txns.clear(); recurring.clear(); budgets.clear(); loans.clear(); spreads.clear(); favors.clear()
-    ownCats.clear(); catLimits.clear(); splitMembers.clear(); splitExpenses.clear()
+    ownCats.clear(); catLimits.clear(); splitMembers.clear(); splitExpenses.clear(); postedRec.clear()
+    postedRec.addAll(strings(o.optJSONArray("recPosted")))
     ownCats.addAll(strings(o.optJSONArray("ownCats")))
     splitMembers.addAll(strings(o.optJSONArray("splitMembers")))
     o.optJSONArray("limits")?.let { a ->

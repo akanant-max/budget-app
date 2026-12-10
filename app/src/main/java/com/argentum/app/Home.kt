@@ -1,6 +1,7 @@
 package com.argentum.app
 
 import androidx.compose.foundation.background
+import androidx.compose.foundation.clickable
 import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.rememberScrollState
@@ -26,12 +27,14 @@ fun HomeScreen(onLedger: () -> Unit, onReport: () -> Unit, onSettings: () -> Uni
                onPeople: () -> Unit = {}) {
     val key = Repo.currentKey()
     val hasBudget = Repo.budgetFor(key) != null
-    val f = if (hasBudget) Repo.fraction(key) else 0.6f
+    val f = if (hasBudget) Repo.handFraction(key) else 0.6f
     val dark = isDarkNow()
     val (top, bottom) = moodBackground(f, dark)
     var sheet by remember { mutableStateOf<Boolean?>(null) } // false = spend, true = add
     var budgetDialog by remember(Repo.activeId) { mutableStateOf(!hasBudget) }
     var lastUndo by remember { mutableStateOf<Txn?>(null) }
+    var showAside by remember { mutableStateOf(false) }
+    LaunchedEffect(Repo.activeId) { Repo.applyRecurring() }
     val snack = remember { SnackbarHostState() }
 
     LaunchedEffect(prefill, hasBudget) {
@@ -64,7 +67,7 @@ fun HomeScreen(onLedger: () -> Unit, onReport: () -> Unit, onSettings: () -> Uni
 
             Column(Modifier.fillMaxWidth(), horizontalAlignment = Alignment.CenterHorizontally) {
                 Text(
-                    if (hasBudget) money(Repo.remaining(key)) else "—",
+                    if (hasBudget) money(Repo.inHand(key)) else "—",
                     fontSize = 52.sp, fontWeight = FontWeight.Bold, color = moodColor(f)
                 )
                 if (hasBudget) {
@@ -73,6 +76,19 @@ fun HomeScreen(onLedger: () -> Unit, onReport: () -> Unit, onSettings: () -> Uni
                         else "of ${money(Repo.total(key))} · ${Repo.daysLeft(key)} days left",
                         color = MaterialTheme.colorScheme.onBackground.copy(alpha = 0.6f)
                     )
+                    val upcoming = Repo.upcomingRecurring(key)
+                    if (upcoming.isNotEmpty()) {
+                        Text(
+                            "in hand · ${money(upcoming.sumOf { it.first.amount })} set aside for " +
+                                "${upcoming.size} upcoming ${if (upcoming.size == 1) "bill" else "bills"} " + if (showAside) "▴" else "▾",
+                            color = MaterialTheme.colorScheme.onBackground.copy(alpha = 0.75f), fontSize = 14.sp,
+                            modifier = Modifier.clickable { showAside = !showAside }.padding(top = 4.dp)
+                        )
+                        if (showAside) upcoming.forEach { (r, date) ->
+                            Text("${r.note.ifBlank { r.category }} · ${fmtDate(date)} · ${money(r.amount)}",
+                                fontSize = 13.sp, color = MaterialTheme.colorScheme.onBackground.copy(alpha = 0.6f))
+                        }
+                    }
                     if (!Repo.openEnded) {
                         Spacer(Modifier.height(6.dp))
                         Text("Safe to spend today: ${money(Repo.safeToSpend(key).coerceAtLeast(0.0))}",
@@ -138,7 +154,7 @@ fun TxnSheet(isIncome: Boolean, existing: Txn? = null, onDismiss: () -> Unit,
     val spreading = isIncome && existing == null && spread
     val effective = if (spreading) spreadShareNow(amt, days, System.currentTimeMillis()) else amt
     val key = Repo.currentKey()
-    val bal = Repo.remaining(key) + (existing?.let { if (it.isIncome) -it.amount else it.amount } ?: 0.0)
+    val bal = Repo.inHand(key) + (existing?.let { if (it.isIncome) -it.amount else it.amount } ?: 0.0)
     val after = if (isIncome) bal + effective else bal - effective
     val total = Repo.total(key) + (if (isIncome) effective else 0.0)
     val afterFrac = if (total > 0) (after / total).toFloat().coerceIn(0f, 1f) else 0f
