@@ -54,6 +54,9 @@ data class Loan(
 
 const val ME = "@me"
 
+/** one thing held back from cash in hand */
+data class AsideItem(val label: String, val date: Long?, val amount: Double)
+
 /** A shared cost in a group split. payer / among use ME for yourself. settle = a payment between two people. */
 data class SplitExpense(
     val id: Long,
@@ -464,6 +467,14 @@ object Repo {
     /** "itemId|periodKey" for each recurring entry already posted to the ledger */
     val postedRec = mutableStateListOf<String>()
 
+    // what "cash in hand" holds back (per budget)
+    var asideRecurring by mutableStateOf(true)
+    var asideLoans by mutableStateOf(false)
+    var asideLoansDueOnly by mutableStateOf(true)
+    var asideSplit by mutableStateOf(false)
+    var asideFixed by mutableStateOf(0.0)
+    var asideFixedLabel by mutableStateOf("")
+
     private fun recTag(r: RecurringItem, key: String) = "${r.id}|$key"
 
     /** the date this item falls on inside a monthly period */
@@ -524,7 +535,26 @@ object Repo {
             .map { it to recurringDate(it, key) }.sortedBy { it.second }
     }
 
-    fun setAside(key: String = currentKey()) = upcomingRecurring(key).sumOf { it.first.amount }
+    /** everything held back from cash in hand this period, per the Cash in hand settings */
+    fun asideItems(key: String = currentKey()): List<AsideItem> {
+        if (key != currentKey()) return emptyList()
+        val out = mutableListOf<AsideItem>()
+        if (asideFixed > 0) out.add(AsideItem(asideFixedLabel.ifBlank { "Kept aside" }, null, asideFixed))
+        if (asideRecurring) upcomingRecurring(key).forEach { (r, d) -> out.add(AsideItem(r.note.ifBlank { r.category }, d, r.amount)) }
+        if (asideLoans) {
+            val end = periodEndMillis(key)
+            loans.filter { !it.lent && !it.settled && (!asideLoansDueOnly || (it.due > 0 && it.due < end)) }
+                .sortedBy { if (it.due > 0) it.due else Long.MAX_VALUE }
+                .forEach { out.add(AsideItem("Owe ${it.person}", it.due.takeIf { d -> d > 0 }, it.outstanding)) }
+        }
+        if (asideSplit) {
+            val owe = -(splitBalances()[ME] ?: 0.0)
+            if (owe > 0.5) out.add(AsideItem("Split bills you owe", null, owe))
+        }
+        return out
+    }
+
+    fun setAside(key: String = currentKey()) = asideItems(key).sumOf { it.amount }
 
     /** what you can actually spend: balance minus recurring bills still due this period */
     fun inHand(key: String = currentKey()) = remaining(key) - setAside(key)

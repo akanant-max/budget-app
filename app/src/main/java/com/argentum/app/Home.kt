@@ -76,16 +76,15 @@ fun HomeScreen(onLedger: () -> Unit, onReport: () -> Unit, onSettings: () -> Uni
                         else "of ${money(Repo.total(key))} · ${Repo.daysLeft(key)} days left",
                         color = MaterialTheme.colorScheme.onBackground.copy(alpha = 0.6f)
                     )
-                    val upcoming = Repo.upcomingRecurring(key)
-                    if (upcoming.isNotEmpty()) {
+                    val aside = Repo.asideItems(key)
+                    if (aside.isNotEmpty()) {
                         Text(
-                            "in hand · ${money(upcoming.sumOf { it.first.amount })} set aside for " +
-                                "${upcoming.size} upcoming ${if (upcoming.size == 1) "bill" else "bills"} " + if (showAside) "▴" else "▾",
+                            "in hand · ${money(aside.sumOf { it.amount })} set aside " + if (showAside) "▴" else "▾",
                             color = MaterialTheme.colorScheme.onBackground.copy(alpha = 0.75f), fontSize = 14.sp,
                             modifier = Modifier.clickable { showAside = !showAside }.padding(top = 4.dp)
                         )
-                        if (showAside) upcoming.forEach { (r, date) ->
-                            Text("${r.note.ifBlank { r.category }} · ${fmtDate(date)} · ${money(r.amount)}",
+                        if (showAside) aside.forEach { a ->
+                            Text(a.label + (a.date?.let { " · ${fmtDate(it)}" } ?: "") + " · ${money(a.amount)}",
                                 fontSize = 13.sp, color = MaterialTheme.colorScheme.onBackground.copy(alpha = 0.6f))
                         }
                     }

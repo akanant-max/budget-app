@@ -106,6 +106,8 @@ fun SettingsScreen(onBack: () -> Unit, onLockChanged: () -> Unit) {
             TextButton(onClick = { recDialog = true }) { Text("+ Add recurring entry") }
             }
 
+            AsideSection()
+
             SpreadSection()
 
             CategoriesSection()

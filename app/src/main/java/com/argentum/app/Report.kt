@@ -95,7 +95,7 @@ fun ReportScreen(onBack: () -> Unit) {
             StatRow("Left", money(left), moodColor(f))
             val aside = Repo.setAside(key)
             if (aside > 0) {
-                StatRow("Set aside for recurring", "−" + money(aside), Brown)
+                StatRow("Set aside", "−" + money(aside), Brown)
                 StatRow("In hand", money(left - aside), moodColor(Repo.handFraction(key)))
             }
             Spacer(Modifier.height(8.dp))

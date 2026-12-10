@@ -111,12 +111,17 @@ fun Repo.profileJson(): JSONObject = JSONObject().apply {
     put("goalName", goalName); put("goalTarget", goalTarget); put("goalSaved", goalSaved)
     put("lastRec", lastRecurringKey)
     put("recPosted", JSONArray(postedRec.toList()))
+    put("asRec", asideRecurring); put("asLoans", asideLoans); put("asDue", asideLoansDueOnly)
+    put("asSplit", asideSplit); put("asFixed", asideFixed); put("asFixedL", asideFixedLabel)
 }
 
 fun Repo.loadProfile(o: JSONObject) {
     txns.clear(); recurring.clear(); budgets.clear(); loans.clear(); spreads.clear(); favors.clear()
     ownCats.clear(); catLimits.clear(); splitMembers.clear(); splitExpenses.clear(); postedRec.clear()
     postedRec.addAll(strings(o.optJSONArray("recPosted")))
+    asideRecurring = o.optBoolean("asRec", true); asideLoans = o.optBoolean("asLoans", false)
+    asideLoansDueOnly = o.optBoolean("asDue", true); asideSplit = o.optBoolean("asSplit", false)
+    asideFixed = o.optDouble("asFixed", 0.0); asideFixedLabel = o.optString("asFixedL")
     ownCats.addAll(strings(o.optJSONArray("ownCats")))
     splitMembers.addAll(strings(o.optJSONArray("splitMembers")))
     o.optJSONArray("limits")?.let { a ->
