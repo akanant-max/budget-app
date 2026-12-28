@@ -19,6 +19,12 @@ data class Txn(
     val own: Boolean = false, // paid from my own money: left out of the allowance report
 )
 
+/** money lent, borrowed or repaid on a loan: kept in the ledger and on the Loans screen, but not counted in the budget */
+fun Txn.isLoanFlow(): Boolean =
+    (note == "Lent" || note == "Borrowed" || note == "Repaid") &&
+        (category.startsWith("Lent to") || category.startsWith("Borrowed from") ||
+            category.startsWith("Repaid by") || category.startsWith("Repaid to"))
+
 data class RecurringItem(
     val id: Long,
     val amount: Double,
@@ -244,8 +250,8 @@ object Repo {
         return if (m == null && s <= 0.0) null else (m ?: 0.0) + s
     }
 
-    fun spent(key: String) = txns.filter { !it.isIncome && periodKey(it.time) == key }.sumOf { it.amount }
-    fun earned(key: String) = txns.filter { it.isIncome && periodKey(it.time) == key }.sumOf { it.amount }
+    fun spent(key: String) = txns.filter { !it.isIncome && !it.isLoanFlow() && periodKey(it.time) == key }.sumOf { it.amount }
+    fun earned(key: String) = txns.filter { it.isIncome && !it.isLoanFlow() && periodKey(it.time) == key }.sumOf { it.amount }
 
     /** money available at the start of a period (budget + advance share + optional rollover) */
     fun opening(key: String, depth: Int = 0): Double {
