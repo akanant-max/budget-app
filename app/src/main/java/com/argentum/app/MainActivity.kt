@@ -78,7 +78,8 @@ class MainActivity : FragmentActivity() {
 
     override fun onStop() {
         super.onStop()
-        unlocked = false
+        // opening the system file picker is not leaving the app: stay unlocked when it closes
+        if (LockGate.skipNext) LockGate.skipNext = false else unlocked = false
     }
 
     private fun prompt() {
@@ -96,4 +97,9 @@ class MainActivity : FragmentActivity() {
                 .setAllowedAuthenticators(auth).build()
         )
     }
+}
+
+/** set just before opening the system file picker (export / import), so returning from it doesn't re-lock the app */
+object LockGate {
+    @Volatile var skipNext = false
 }

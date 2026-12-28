@@ -166,10 +166,10 @@ fun SettingsScreen(onBack: () -> Unit, onLockChanged: () -> Unit) {
             }
 
             Section("Backup")
-            RowItem("Export backup (JSON)", "") { exportJson.launch("argentum-backup.json") }
-            RowItem("Import backup", "") { import.launch(arrayOf("application/json", "*/*")) }
-            RowItem("Export ledger (CSV)", "") { exportCsv.launch("argentum-ledger.csv") }
-            RowItem("Export month report (Markdown)", "for Obsidian") { exportMd.launch("argentum-${Repo.currentKey()}.md") }
+            RowItem("Export backup (JSON)", "") { LockGate.skipNext = true; exportJson.launch("argentum-backup.json") }
+            RowItem("Import backup", "") { LockGate.skipNext = true; import.launch(arrayOf("application/json", "*/*")) }
+            RowItem("Export ledger (CSV)", "") { LockGate.skipNext = true; exportCsv.launch("argentum-ledger.csv") }
+            RowItem("Export month report (Markdown)", "for Obsidian") { LockGate.skipNext = true; exportMd.launch("argentum-${Repo.currentKey()}.md") }
             Spacer(Modifier.height(32.dp))
         }
     }
