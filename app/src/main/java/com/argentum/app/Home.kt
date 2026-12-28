@@ -44,7 +44,7 @@ fun HomeScreen(onLedger: () -> Unit, onReport: () -> Unit, onSettings: () -> Uni
 
     LaunchedEffect(lastUndo) {
         val u = lastUndo ?: return@LaunchedEffect
-        val over = !u.isIncome && Repo.limitFor(u.category)?.let { Repo.catSpent(Repo.currentKey(), u.category) > it } == true
+        val over = Repo.limitWarn && !u.isIncome && Repo.limitFor(u.category)?.let { Repo.catSpent(Repo.currentKey(), u.category) > it } == true
         val msg = "Logged ${money(u.amount)}" + if (over) " · ${u.category} is over its limit" else ""
         val r = snack.showSnackbar(msg, "Undo", duration = SnackbarDuration.Short)
         if (r == SnackbarResult.ActionPerformed) Repo.remove(u.id)
@@ -59,9 +59,9 @@ fun HomeScreen(onLedger: () -> Unit, onReport: () -> Unit, onSettings: () -> Uni
                 Box {
                     IconButton(onClick = { menu = true }) { Icon(Icons.Default.MoreVert, "More") }
                     DropdownMenu(menu, { menu = false }) {
-                        listOf(
-                            Triple("Loans & split bills", Icons.Default.SwapHoriz, onLoans),
-                            Triple("People", Icons.Default.People, onPeople),
+                        listOfNotNull(
+                            Triple("Loans & split bills", Icons.Default.SwapHoriz, onLoans).takeIf { Repo.showLoans },
+                            Triple("People", Icons.Default.People, onPeople).takeIf { Repo.showPeople },
                             Triple("Month report", Icons.Default.BarChart, onReport),
                             Triple("Settings", Icons.Default.Settings, onSettings),
                         ).forEach { (name, icon, go) ->
@@ -73,7 +73,7 @@ fun HomeScreen(onLedger: () -> Unit, onReport: () -> Unit, onSettings: () -> Uni
             }
 
             Spacer(Modifier.weight(0.6f))
-            WealthScene(f)
+            if (Repo.showScene) WealthScene(f)
             Spacer(Modifier.height(12.dp))
 
             Column(Modifier.fillMaxWidth(), horizontalAlignment = Alignment.CenterHorizontally) {
@@ -83,7 +83,7 @@ fun HomeScreen(onLedger: () -> Unit, onReport: () -> Unit, onSettings: () -> Uni
                 )
                 if (hasBudget) {
                     val faint = MaterialTheme.colorScheme.onBackground.copy(alpha = 0.6f)
-                    if (!Repo.openEnded) {
+                    if (Repo.showSafe && !Repo.openEnded) {
                         Text("Safe today: ${money(Repo.safeToSpend(key).coerceAtLeast(0.0))} · ${Repo.daysLeft(key)} days left",
                             color = MaterialTheme.colorScheme.onBackground.copy(alpha = 0.85f))
                     }
@@ -236,7 +236,7 @@ fun TxnSheet(isIncome: Boolean, existing: Txn? = null, onDismiss: () -> Unit,
                         Switch(own || catOwn, { own = it }, enabled = !catOwn)
                     }
                     Spacer(Modifier.height(6.dp))
-                    if (existing == null) {
+                    if (existing == null && Repo.showPeople) {
                         TextButton(onClick = { showPeople = !showPeople }) {
                             Text(if (showPeople) "Hide people" else "Paid for someone? (optional)")
                         }

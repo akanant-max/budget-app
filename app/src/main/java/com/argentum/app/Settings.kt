@@ -106,6 +106,8 @@ fun SettingsScreen(onBack: () -> Unit, onLockChanged: () -> Unit) {
                 TextButton(onClick = { recDialog = true }) { Text("+ Add recurring entry") }
             }
 
+            Fold("Behaviour", "What counts and what shows") { BehaviourSection() }
+
             Fold("Cash in hand", "What Home holds back") { AsideSection() }
 
             Fold("Spread money", "Make a lump sum last") { SpreadSection() }

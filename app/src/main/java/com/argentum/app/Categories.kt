@@ -14,6 +14,7 @@ import androidx.compose.ui.unit.sp
 
 /** "Food: ₹800 of ₹2,000 left" for the spend sheet, coloured by how much is left; null if no limit */
 fun limitLine(cat: String, extra: Double, key: String = Repo.currentKey()): Pair<String, Float>? {
+    if (!Repo.limitWarn) return null
     val lim = Repo.limitFor(cat) ?: return null
     val used = Repo.catSpent(key, cat) + extra
     val left = lim - used

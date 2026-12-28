@@ -14,6 +14,7 @@ val IncomeGreen = Color(0xFF2E9E5B)
 
 /** green (>80%) -> yellow -> orange -> red as the money runs out */
 fun moodColor(f: Float): Color = when {
+    !Repo.moodOn -> Gold
     f >= 0.8f -> Color(0xFF2EB872)
     f >= 0.5f -> lerp(Color(0xFFE6C229), Color(0xFF2EB872), (f - 0.5f) / 0.3f)
     f >= 0.25f -> lerp(Color(0xFFF08A24), Color(0xFFE6C229), (f - 0.25f) / 0.25f)
@@ -22,6 +23,10 @@ fun moodColor(f: Float): Color = when {
 
 /** 0 = broke/dull, 1 = rich/joyful. Controls saturation of the whole theme. */
 fun moodBackground(f: Float, dark: Boolean): Pair<Color, Color> {
+    if (!Repo.moodOn) {
+        val plain = if (dark) Color(0xFF0F1420) else Color(0xFFFAF7EF)
+        return plain to plain
+    }
     val grey = if (dark) Color(0xFF1A1B1F) else Color(0xFFE4E4E6)
     val greyBottom = if (dark) Color(0xFF111214) else Color(0xFFCFCFD2)
     val top = moodColor(f).let { c ->

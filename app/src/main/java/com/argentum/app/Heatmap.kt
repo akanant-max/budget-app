@@ -24,7 +24,7 @@ fun periodLength(key: String): Int =
 fun dailySpend(key: String): DoubleArray {
     val start = Repo.periodStartMillis(key)
     val out = DoubleArray(periodLength(key))
-    Repo.txns.filter { !it.isIncome && !it.isLoanFlow() && Repo.periodKey(it.time) == key }.forEach {
+    Repo.txns.filter { !it.isIncome && it.inBudget() && Repo.periodKey(it.time) == key }.forEach {
         val i = ((it.time - start) / DAY).toInt()
         if (i in out.indices) out[i] += it.amount
     }

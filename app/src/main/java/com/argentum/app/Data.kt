@@ -153,6 +153,15 @@ object Repo {
     var spreadDefaultAmount by mutableStateOf(0.0) // 0 = no default amount
     val customCats = mutableStateListOf<String>()
     var loanRemindersOn by mutableStateOf(true)
+    // Behaviour switches
+    var countLoans by mutableStateOf(false)
+    var countSplit by mutableStateOf(true)
+    var showSafe by mutableStateOf(true)
+    var showScene by mutableStateOf(true)
+    var moodOn by mutableStateOf(true)
+    var showLoans by mutableStateOf(true)
+    var showPeople by mutableStateOf(true)
+    var limitWarn by mutableStateOf(true)
 
     // ---------- the active profile's data ----------
     val txns = mutableStateListOf<Txn>()
@@ -250,8 +259,8 @@ object Repo {
         return if (m == null && s <= 0.0) null else (m ?: 0.0) + s
     }
 
-    fun spent(key: String) = txns.filter { !it.isIncome && !it.isLoanFlow() && periodKey(it.time) == key }.sumOf { it.amount }
-    fun earned(key: String) = txns.filter { it.isIncome && !it.isLoanFlow() && periodKey(it.time) == key }.sumOf { it.amount }
+    fun spent(key: String) = txns.filter { !it.isIncome && it.inBudget() && periodKey(it.time) == key }.sumOf { it.amount }
+    fun earned(key: String) = txns.filter { it.isIncome && it.inBudget() && periodKey(it.time) == key }.sumOf { it.amount }
 
     /** money available at the start of a period (budget + advance share + optional rollover) */
     fun opening(key: String, depth: Int = 0): Double {

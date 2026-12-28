@@ -33,6 +33,9 @@ fun Repo.globalJson(): JSONObject = JSONObject().apply {
     put("lock", lockOn); put("nudgeOn", nudgeOn); put("nudgeMode", nudgeMode); put("autofillOn", autofillOn)
     put("spreadDays", spreadDefaultCount); put("spreadUnit", spreadDefaultUnit); put("spreadAmount", spreadDefaultAmount)
     put("customCats", JSONArray(customCats.toList())); put("loanRem", loanRemindersOn)
+    put("countLoans", countLoans); put("countSplit", countSplit); put("showSafe", showSafe)
+    put("showScene", showScene); put("moodOn", moodOn); put("showLoans", showLoans)
+    put("showPeople", showPeople); put("limitWarn", limitWarn)
     put("active", activeId)
     put("profiles", JSONArray().also { a ->
         profiles.forEach {
@@ -53,6 +56,10 @@ fun Repo.loadGlobal(o: JSONObject) {
     spreadDefaultAmount = o.optDouble("spreadAmount", 0.0)
     customCats.clear(); customCats.addAll(strings(o.optJSONArray("customCats")))
     loanRemindersOn = o.optBoolean("loanRem", true)
+    countLoans = o.optBoolean("countLoans", false); countSplit = o.optBoolean("countSplit", true)
+    showSafe = o.optBoolean("showSafe", true); showScene = o.optBoolean("showScene", true)
+    moodOn = o.optBoolean("moodOn", true); showLoans = o.optBoolean("showLoans", true)
+    showPeople = o.optBoolean("showPeople", true); limitWarn = o.optBoolean("limitWarn", true)
     o.optJSONArray("profiles")?.let { a ->
         profiles.clear()
         for (i in 0 until a.length()) a.getJSONObject(i).let {

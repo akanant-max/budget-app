@@ -33,7 +33,7 @@ fun reportText(key: String): String {
     sb.append("Income added: ${money(earned)}\n")
     sb.append("Spent: ${money(spent)}\n")
     sb.append("Left: ${money(left)}\n")
-    val byCat = Repo.txns.filter { !it.isIncome && !it.isLoanFlow() && Repo.periodKey(it.time) == key }
+    val byCat = Repo.txns.filter { !it.isIncome && it.inBudget() && Repo.periodKey(it.time) == key }
         .groupBy { it.category }.mapValues { e -> e.value.sumOf { it.amount } }
         .toList().sortedByDescending { it.second }
     if (byCat.isNotEmpty()) {
@@ -54,7 +54,7 @@ fun ReportScreen(onBack: () -> Unit) {
     val opening = Repo.opening(key)
     val left = Repo.remaining(key)
     val f = Repo.fraction(key)
-    val txs = Repo.txns.filter { !it.isIncome && !it.isLoanFlow() && Repo.periodKey(it.time) == key }
+    val txs = Repo.txns.filter { !it.isIncome && it.inBudget() && Repo.periodKey(it.time) == key }
     val byCat = txs.groupBy { it.category }.mapValues { e -> e.value.sumOf { it.amount } }
         .toList().sortedByDescending { it.second }
     val days = run {
