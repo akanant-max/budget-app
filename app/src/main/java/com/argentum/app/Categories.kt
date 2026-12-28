@@ -29,7 +29,6 @@ fun CategoriesSection() {
     var adding by remember { mutableStateOf(false) }
     val key = Repo.currentKey()
 
-    Section("Categories, limits & own money")
     Repo.allCategories().forEach { c ->
         val lim = Repo.limitFor(c)
         Row(Modifier.fillMaxWidth().clickable { editing = c }.padding(vertical = 8.dp),

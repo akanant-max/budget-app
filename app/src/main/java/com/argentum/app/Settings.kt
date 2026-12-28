@@ -18,6 +18,7 @@ import androidx.compose.material.icons.automirrored.filled.ArrowBack
 import androidx.compose.material.icons.filled.Delete
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
+import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
@@ -71,105 +72,105 @@ fun SettingsScreen(onBack: () -> Unit, onLockChanged: () -> Unit) {
             navigationIcon = { IconButton(onClick = onBack) { Icon(Icons.AutoMirrored.Filled.ArrowBack, "Back") } })
     }) { pad ->
         Column(Modifier.padding(pad).padding(horizontal = 16.dp).verticalScroll(rememberScrollState())) {
-            ProfilesSection()
+            Fold("Budgets", "Separate budgets and transfers") { ProfilesSection() }
 
-            Section("Money")
-            Text("Currency", Modifier.padding(top = 4.dp))
-            FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                CURRENCIES.forEach { c -> FilterChip(Repo.currency == c, { Repo.currency = c; Repo.save() }, { Text(c) }) }
-            }
-            Row { Spacer(Modifier.height(4.dp)) }
-            RowItem(if (Repo.oneOff) "Total budget" else "This month's budget", Repo.budgetFor(Repo.currentKey())?.let { money(it) } ?: "Not set") { budgetDialog = true }
-            if (!Repo.oneOff) {
-                Stepper("Month starts on day", Repo.periodStartDay, 1..28) { Repo.periodStartDay = it; Repo.save() }
-                SwitchRow("Roll leftover into next month", Repo.rollover) { Repo.rollover = it; Repo.save() }
-            }
-            RowItem("Savings jar", if (Repo.goalTarget > 0) "${Repo.goalName.ifBlank { "Goal" }} · ${money(Repo.goalSaved)}/${money(Repo.goalTarget)}" else "Not set") { goalDialog = true }
-            if (Repo.goalTarget > 0) {
-                LinearProgressIndicator(progress = { (Repo.goalSaved / Repo.goalTarget).toFloat().coerceIn(0f, 1f) },
-                    modifier = Modifier.fillMaxWidth().padding(vertical = 6.dp), color = Gold)
-            }
-
-            if (!Repo.oneOff) {
-            Section("Recurring")
-            Repo.recurring.forEach { r ->
-                ListItem(
-                    headlineContent = { Text(r.note.ifBlank { r.category }) },
-                    supportingContent = { Text("Day ${r.dayOfMonth} · ${if (r.isIncome) "income" else r.category}") },
-                    trailingContent = {
-                        Row(verticalAlignment = Alignment.CenterVertically) {
-                            Text((if (r.isIncome) "+" else "−") + money(r.amount))
-                            IconButton(onClick = { Repo.removeRecurring(r.id) }) { Icon(Icons.Default.Delete, "Remove") }
-                        }
-                    })
-            }
-            TextButton(onClick = { recDialog = true }) { Text("+ Add recurring entry") }
-            }
-
-            AsideSection()
-
-            SpreadSection()
-
-            CategoriesSection()
-
-            Section("Look & privacy")
-            Text("Theme")
-            Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                listOf("System", "Light", "Dark").forEachIndexed { i, l ->
-                    FilterChip(Repo.darkMode == i, { Repo.darkMode = i; Repo.save() }, { Text(l) })
+            Fold("Money", "Budget, currency, savings jar") {
+                Text("Currency", Modifier.padding(top = 4.dp))
+                FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                    CURRENCIES.forEach { c -> FilterChip(Repo.currency == c, { Repo.currency = c; Repo.save() }, { Text(c) }) }
+                }
+                Row { Spacer(Modifier.height(4.dp)) }
+                RowItem(if (Repo.oneOff) "Total budget" else "This month's budget", Repo.budgetFor(Repo.currentKey())?.let { money(it) } ?: "Not set") { budgetDialog = true }
+                if (!Repo.oneOff) {
+                    Stepper("Month starts on day", Repo.periodStartDay, 1..28) { Repo.periodStartDay = it; Repo.save() }
+                    SwitchRow("Roll leftover into next month", Repo.rollover) { Repo.rollover = it; Repo.save() }
+                }
+                RowItem("Savings jar", if (Repo.goalTarget > 0) "${Repo.goalName.ifBlank { "Goal" }} · ${money(Repo.goalSaved)}/${money(Repo.goalTarget)}" else "Not set") { goalDialog = true }
+                if (Repo.goalTarget > 0) {
+                    LinearProgressIndicator(progress = { (Repo.goalSaved / Repo.goalTarget).toFloat().coerceIn(0f, 1f) },
+                        modifier = Modifier.fillMaxWidth().padding(vertical = 6.dp), color = Gold)
                 }
             }
-            SwitchRow("Lock app with fingerprint / PIN", Repo.lockOn) { Repo.lockOn = it; Repo.save(); onLockChanged() }
+            if (!Repo.oneOff) Fold("Recurring", "Bills and income that repeat") {
+                Repo.recurring.forEach { r ->
+                    ListItem(
+                        headlineContent = { Text(r.note.ifBlank { r.category }) },
+                        supportingContent = { Text("Day ${r.dayOfMonth} · ${if (r.isIncome) "income" else r.category}") },
+                        trailingContent = {
+                            Row(verticalAlignment = Alignment.CenterVertically) {
+                                Text((if (r.isIncome) "+" else "−") + money(r.amount))
+                                IconButton(onClick = { Repo.removeRecurring(r.id) }) { Icon(Icons.Default.Delete, "Remove") }
+                            }
+                        })
+                }
+                TextButton(onClick = { recDialog = true }) { Text("+ Add recurring entry") }
+            }
 
-            Section("Reminder")
-            SwitchRow("Loan due-date reminders", Repo.loanRemindersOn) {
-                Repo.loanRemindersOn = it; Repo.save(); LoanDue.schedule(ctx)
-            }
-            SwitchRow("Monthly balance reminder", Repo.reminderOn) {
-                Repo.reminderOn = it; Repo.save(); Reminders.schedule(ctx)
-            }
-            if (Repo.reminderOn) {
-                Stepper("Day of month", Repo.reminderDay, 1..28) { Repo.reminderDay = it; Repo.save(); Reminders.schedule(ctx) }
-                Stepper("Hour (24h)", Repo.reminderHour, 0..23) { Repo.reminderHour = it; Repo.save(); Reminders.schedule(ctx) }
-            }
+            Fold("Cash in hand", "What Home holds back") { AsideSection() }
 
-            Section("Payment apps (GPay, PhonePe, Paytm, BHIM)")
-            SwitchRow("Nudge: \"Did you log it?\"", Repo.nudgeOn) {
-                Repo.nudgeOn = it; Repo.save()
-                if (it && !nudgeGranted) ctx.startActivity(Intent(Settings.ACTION_ACCESSIBILITY_SETTINGS))
-            }
-            if (Repo.nudgeOn) {
+            Fold("Spread money", "Make a lump sum last") { SpreadSection() }
+
+            Fold("Categories", "Limits and own money") { CategoriesSection() }
+
+            Fold("Look & lock", "Theme, fingerprint") {
+                Text("Theme")
                 Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                    FilterChip(Repo.nudgeMode == 0, { Repo.nudgeMode = 0; Repo.save() }, { Text("When I leave the app") })
-                    FilterChip(Repo.nudgeMode == 1, { Repo.nudgeMode = 1; Repo.save() }, { Text("When I open it") })
+                    listOf("System", "Light", "Dark").forEachIndexed { i, l ->
+                        FilterChip(Repo.darkMode == i, { Repo.darkMode = i; Repo.save() }, { Text(l) })
+                    }
                 }
-                PermNote(nudgeGranted, "Turn on \"Argentum payment nudge\" in Accessibility settings.") {
-                    ctx.startActivity(Intent(Settings.ACTION_ACCESSIBILITY_SETTINGS))
+                SwitchRow("Lock app with fingerprint / PIN", Repo.lockOn) { Repo.lockOn = it; Repo.save(); onLockChanged() }
+            }
+            Fold("Reminders", "Loan dates, monthly balance") {
+                SwitchRow("Loan due-date reminders", Repo.loanRemindersOn) {
+                    Repo.loanRemindersOn = it; Repo.save(); LoanDue.schedule(ctx)
+                }
+                SwitchRow("Monthly balance reminder", Repo.reminderOn) {
+                    Repo.reminderOn = it; Repo.save(); Reminders.schedule(ctx)
+                }
+                if (Repo.reminderOn) {
+                    Stepper("Day of month", Repo.reminderDay, 1..28) { Repo.reminderDay = it; Repo.save(); Reminders.schedule(ctx) }
+                    Stepper("Hour (24h)", Repo.reminderHour, 0..23) { Repo.reminderHour = it; Repo.save(); Reminders.schedule(ctx) }
                 }
             }
-            SwitchRow("Auto-fill the amount from payment notifications", Repo.autofillOn) {
-                Repo.autofillOn = it; Repo.save()
-                if (it && !listenerGranted) ctx.startActivity(Intent(Settings.ACTION_NOTIFICATION_LISTENER_SETTINGS))
-            }
-            if (Repo.autofillOn) {
-                PermNote(listenerGranted, "Allow notification access for Argentum.") {
-                    ctx.startActivity(Intent(Settings.ACTION_NOTIFICATION_LISTENER_SETTINGS))
+            Fold("Payment apps", "Nudge and auto-fill") {
+                SwitchRow("Nudge: \"Did you log it?\"", Repo.nudgeOn) {
+                    Repo.nudgeOn = it; Repo.save()
+                    if (it && !nudgeGranted) ctx.startActivity(Intent(Settings.ACTION_ACCESSIBILITY_SETTINGS))
+                }
+                if (Repo.nudgeOn) {
+                    Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                        FilterChip(Repo.nudgeMode == 0, { Repo.nudgeMode = 0; Repo.save() }, { Text("When I leave the app") })
+                        FilterChip(Repo.nudgeMode == 1, { Repo.nudgeMode = 1; Repo.save() }, { Text("When I open it") })
+                    }
+                    PermNote(nudgeGranted, "Turn on \"Argentum payment nudge\" in Accessibility settings.") {
+                        ctx.startActivity(Intent(Settings.ACTION_ACCESSIBILITY_SETTINGS))
+                    }
+                }
+                SwitchRow("Auto-fill the amount from payment notifications", Repo.autofillOn) {
+                    Repo.autofillOn = it; Repo.save()
+                    if (it && !listenerGranted) ctx.startActivity(Intent(Settings.ACTION_NOTIFICATION_LISTENER_SETTINGS))
+                }
+                if (Repo.autofillOn) {
+                    PermNote(listenerGranted, "Allow notification access for Argentum.") {
+                        ctx.startActivity(Intent(Settings.ACTION_NOTIFICATION_LISTENER_SETTINGS))
+                    }
+                }
+                if ((Repo.nudgeOn && !nudgeGranted) || (Repo.autofillOn && !listenerGranted)) {
+                    Text("If Android greys the switch out, open Argentum's app info, tap ⋮ and choose \"Allow restricted settings\", then try again.",
+                        fontSize = 12.sp, color = MaterialTheme.colorScheme.onSurface.copy(alpha = 0.6f),
+                        modifier = Modifier.padding(top = 4.dp))
+                    TextButton(onClick = {
+                        ctx.startActivity(Intent(Settings.ACTION_APPLICATION_DETAILS_SETTINGS, Uri.parse("package:${ctx.packageName}")))
+                    }) { Text("Open app info") }
                 }
             }
-            if ((Repo.nudgeOn && !nudgeGranted) || (Repo.autofillOn && !listenerGranted)) {
-                Text("If Android greys the switch out, open Argentum's app info, tap ⋮ and choose \"Allow restricted settings\", then try again.",
-                    fontSize = 12.sp, color = MaterialTheme.colorScheme.onSurface.copy(alpha = 0.6f),
-                    modifier = Modifier.padding(top = 4.dp))
-                TextButton(onClick = {
-                    ctx.startActivity(Intent(Settings.ACTION_APPLICATION_DETAILS_SETTINGS, Uri.parse("package:${ctx.packageName}")))
-                }) { Text("Open app info") }
+            Fold("Backup", "Export and import") {
+                RowItem("Export backup (JSON)", "") { LockGate.skipNext = true; exportJson.launch("argentum-backup.json") }
+                RowItem("Import backup", "") { LockGate.skipNext = true; import.launch(arrayOf("application/json", "*/*")) }
+                RowItem("Export ledger (CSV)", "") { LockGate.skipNext = true; exportCsv.launch("argentum-ledger.csv") }
+                RowItem("Export month report (Markdown)", "for Obsidian") { LockGate.skipNext = true; exportMd.launch("argentum-${Repo.currentKey()}.md") }
             }
-
-            Section("Backup")
-            RowItem("Export backup (JSON)", "") { LockGate.skipNext = true; exportJson.launch("argentum-backup.json") }
-            RowItem("Import backup", "") { LockGate.skipNext = true; import.launch(arrayOf("application/json", "*/*")) }
-            RowItem("Export ledger (CSV)", "") { LockGate.skipNext = true; exportCsv.launch("argentum-ledger.csv") }
-            RowItem("Export month report (Markdown)", "for Obsidian") { LockGate.skipNext = true; exportMd.launch("argentum-${Repo.currentKey()}.md") }
             Spacer(Modifier.height(32.dp))
         }
     }
@@ -181,6 +182,21 @@ fun SettingsScreen(onBack: () -> Unit, onLockChanged: () -> Unit) {
         AlertDialog(onDismissRequest = { importError = null }, title = { Text("Import failed") }, text = { Text(it) },
             confirmButton = { TextButton(onClick = { importError = null }) { Text("OK") } })
     }
+}
+
+/** a settings group that stays closed until tapped */
+@Composable fun Fold(title: String, hint: String, content: @Composable ColumnScope.() -> Unit) {
+    var open by rememberSaveable(title) { mutableStateOf(false) }
+    Row(Modifier.fillMaxWidth().clickable { open = !open }.padding(vertical = 14.dp),
+        verticalAlignment = Alignment.CenterVertically) {
+        Column(Modifier.weight(1f)) {
+            Text(title, fontSize = 16.sp, fontWeight = FontWeight.SemiBold)
+            Text(hint, fontSize = 12.sp, color = MaterialTheme.colorScheme.onSurface.copy(alpha = 0.6f))
+        }
+        Text(if (open) "▴" else "▾", color = MaterialTheme.colorScheme.primary)
+    }
+    if (open) Column(Modifier.padding(bottom = 8.dp), content = content)
+    HorizontalDivider()
 }
 
 @Composable fun Section(t: String) {

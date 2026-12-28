@@ -184,7 +184,6 @@ fun ProfilesSection() {
     var moving by remember { mutableStateOf(false) }
     var pickingEnd by remember { mutableStateOf(false) }
 
-    Section("Budgets")
     Repo.profiles.forEach { p ->
         Row(Modifier.fillMaxWidth().clickable { Repo.switchProfile(p.id) }.padding(vertical = 2.dp),
             verticalAlignment = Alignment.CenterVertically) {

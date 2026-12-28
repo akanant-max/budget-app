@@ -16,7 +16,6 @@ fun AsideSection() {
     var fixedLabel by remember(Repo.activeId) { mutableStateOf(Repo.asideFixedLabel) }
     val dim = MaterialTheme.colorScheme.onSurface.copy(alpha = 0.6f)
 
-    Section("Cash in hand")
     Text("Home shows your money minus what you tick here.", fontSize = 12.sp, color = dim)
     if (!Repo.oneOff) {
         SwitchRow("Upcoming recurring bills", Repo.asideRecurring) { Repo.asideRecurring = it; Repo.save() }

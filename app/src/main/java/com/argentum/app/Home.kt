@@ -33,7 +33,8 @@ fun HomeScreen(onLedger: () -> Unit, onReport: () -> Unit, onSettings: () -> Uni
     var sheet by remember { mutableStateOf<Boolean?>(null) } // false = spend, true = add
     var budgetDialog by remember(Repo.activeId) { mutableStateOf(!hasBudget) }
     var lastUndo by remember { mutableStateOf<Txn?>(null) }
-    var showAside by remember { mutableStateOf(false) }
+    var details by remember(Repo.activeId) { mutableStateOf(false) }
+    var menu by remember { mutableStateOf(false) }
     LaunchedEffect(Repo.activeId) { Repo.applyRecurring() }
     val snack = remember { SnackbarHostState() }
 
@@ -55,10 +56,20 @@ fun HomeScreen(onLedger: () -> Unit, onReport: () -> Unit, onSettings: () -> Uni
             Row(Modifier.fillMaxWidth().padding(top = 8.dp), verticalAlignment = Alignment.CenterVertically) {
                 ProfileSwitcher(onManage = onSettings, modifier = Modifier.weight(1f))
                 IconButton(onClick = onLedger) { Icon(Icons.Default.Receipt, "Ledger") }
-                IconButton(onClick = onLoans) { Icon(Icons.Default.SwapHoriz, "Loans") }
-                IconButton(onClick = onPeople) { Icon(Icons.Default.People, "People") }
-                IconButton(onClick = onReport) { Icon(Icons.Default.BarChart, "Report") }
-                IconButton(onClick = onSettings) { Icon(Icons.Default.Settings, "Settings") }
+                Box {
+                    IconButton(onClick = { menu = true }) { Icon(Icons.Default.MoreVert, "More") }
+                    DropdownMenu(menu, { menu = false }) {
+                        listOf(
+                            Triple("Loans & split bills", Icons.Default.SwapHoriz, onLoans),
+                            Triple("People", Icons.Default.People, onPeople),
+                            Triple("Month report", Icons.Default.BarChart, onReport),
+                            Triple("Settings", Icons.Default.Settings, onSettings),
+                        ).forEach { (name, icon, go) ->
+                            DropdownMenuItem(text = { Text(name) }, leadingIcon = { Icon(icon, null) },
+                                onClick = { menu = false; go() })
+                        }
+                    }
+                }
             }
 
             Spacer(Modifier.weight(0.6f))
@@ -71,28 +82,20 @@ fun HomeScreen(onLedger: () -> Unit, onReport: () -> Unit, onSettings: () -> Uni
                     fontSize = 52.sp, fontWeight = FontWeight.Bold, color = moodColor(f)
                 )
                 if (hasBudget) {
-                    Text(
-                        if (Repo.openEnded) "of ${money(Repo.total(key))}"
-                        else "of ${money(Repo.total(key))} · ${Repo.daysLeft(key)} days left",
-                        color = MaterialTheme.colorScheme.onBackground.copy(alpha = 0.6f)
-                    )
-                    val aside = Repo.asideItems(key)
-                    if (aside.isNotEmpty()) {
-                        Text(
-                            "in hand · ${money(aside.sumOf { it.amount })} set aside " + if (showAside) "▴" else "▾",
-                            color = MaterialTheme.colorScheme.onBackground.copy(alpha = 0.75f), fontSize = 14.sp,
-                            modifier = Modifier.clickable { showAside = !showAside }.padding(top = 4.dp)
-                        )
-                        if (showAside) aside.forEach { a ->
-                            Text(a.label + (a.date?.let { " · ${fmtDate(it)}" } ?: "") + " · ${money(a.amount)}",
-                                fontSize = 13.sp, color = MaterialTheme.colorScheme.onBackground.copy(alpha = 0.6f))
-                        }
-                    }
+                    val faint = MaterialTheme.colorScheme.onBackground.copy(alpha = 0.6f)
                     if (!Repo.openEnded) {
-                        Spacer(Modifier.height(6.dp))
-                        Text("Safe to spend today: ${money(Repo.safeToSpend(key).coerceAtLeast(0.0))}",
-                            color = MaterialTheme.colorScheme.onBackground.copy(alpha = 0.85f),
-                            fontWeight = FontWeight.Medium)
+                        Text("Safe today: ${money(Repo.safeToSpend(key).coerceAtLeast(0.0))} · ${Repo.daysLeft(key)} days left",
+                            color = MaterialTheme.colorScheme.onBackground.copy(alpha = 0.85f))
+                    }
+                    Text(if (details) "Hide details ▴" else "Details ▾", color = faint, fontSize = 14.sp,
+                        modifier = Modifier.clickable { details = !details }.padding(12.dp))
+                    if (details) {
+                        DetailLine("Budget", money(Repo.opening(key)))
+                        DetailLine("Added", "+ " + money(Repo.earned(key)))
+                        DetailLine("Spent", "− " + money(Repo.spent(key)))
+                        Repo.asideItems(key).forEach { a ->
+                            DetailLine(a.label + (a.date?.let { " · ${fmtDate(it)}" } ?: ""), "− " + money(a.amount))
+                        }
                     }
                 }
             }
@@ -119,6 +122,15 @@ fun HomeScreen(onLedger: () -> Unit, onReport: () -> Unit, onSettings: () -> Uni
 }
 
 @Composable
+private fun DetailLine(label: String, value: String) {
+    val c = MaterialTheme.colorScheme.onBackground.copy(alpha = 0.7f)
+    Row(Modifier.fillMaxWidth().padding(horizontal = 24.dp, vertical = 2.dp)) {
+        Text(label, Modifier.weight(1f), color = c, fontSize = 14.sp)
+        Text(value, color = c, fontSize = 14.sp)
+    }
+}
+
+@Composable
 private fun BigRoundButton(icon: androidx.compose.ui.graphics.vector.ImageVector, c: Color, label: String,
                            enabled: Boolean, onClick: () -> Unit) {
     FilledIconButton(
@@ -142,6 +154,8 @@ fun TxnSheet(isIncome: Boolean, existing: Txn? = null, onDismiss: () -> Unit,
     var spread by remember { mutableStateOf(false) }
     var countText by remember { mutableStateOf(Repo.spreadDefaultCount.toString()) }
     var unit by remember { mutableStateOf(Repo.spreadDefaultUnit) }
+    // extras stay folded unless the entry already uses one
+    var more by remember { mutableStateOf(existing?.own == true) }
     // paying for other people
     var showPeople by remember { mutableStateOf(false) }
     val people = remember { mutableStateListOf<String>() }
@@ -182,19 +196,6 @@ fun TxnSheet(isIncome: Boolean, existing: Txn? = null, onDismiss: () -> Unit,
                 Text(money(after), color = moodColor(afterFrac), fontWeight = FontWeight.Bold, fontSize = 18.sp)
             }
 
-            if (isIncome && existing == null) {
-                Spacer(Modifier.height(8.dp))
-                Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
-                    Text("Spread it over time", Modifier.weight(1f))
-                    Switch(spread, { spread = it })
-                }
-                if (spread) {
-                    SpanInput(countText, { countText = it }, unit, { unit = it })
-                    Text(spreadPreview(amt, count, unit, System.currentTimeMillis()), fontSize = 13.sp,
-                        color = MaterialTheme.colorScheme.primary, modifier = Modifier.padding(top = 4.dp))
-                }
-            }
-
             Spacer(Modifier.height(12.dp))
             OutlinedTextField(note, { note = it }, label = { Text(if (isIncome) "Note (optional)" else "What was it for? (optional)") },
                 singleLine = true, modifier = Modifier.fillMaxWidth())
@@ -210,53 +211,81 @@ fun TxnSheet(isIncome: Boolean, existing: Txn? = null, onDismiss: () -> Unit,
                     Text(text, fontSize = 13.sp, color = if (frac <= 0f) MaterialTheme.colorScheme.error else moodColor(frac),
                         fontWeight = FontWeight.Medium, modifier = Modifier.padding(top = 6.dp))
                 }
-                val catOwn = cat in Repo.ownCats
-                Row(Modifier.fillMaxWidth().padding(top = 4.dp), verticalAlignment = Alignment.CenterVertically) {
-                    Column(Modifier.weight(1f)) {
-                        Text("Paid from my own money")
-                        Text(if (catOwn) "$cat is always your own" else "Left out of the allowance report",
-                            fontSize = 12.sp, color = MaterialTheme.colorScheme.onSurface.copy(alpha = 0.6f))
-                    }
-                    Switch(own || catOwn, { own = it }, enabled = !catOwn)
+            }
+            // editing an income entry has no extras
+            if (!isIncome || existing == null) {
+                val used = listOfNotNull(
+                    "spread".takeIf { spreading },
+                    "own money".takeIf { !isIncome && own },
+                    "for ${people.size}".takeIf { people.isNotEmpty() },
+                )
+                TextButton(onClick = { more = !more }) {
+                    Text((if (more) "Fewer options ▴" else "More options ▾") +
+                        if (used.isEmpty()) "" else " · " + used.joinToString())
                 }
-                Spacer(Modifier.height(6.dp))
-                if (existing == null) {
-                    TextButton(onClick = { showPeople = !showPeople }) {
-                        Text(if (showPeople) "Hide people" else "Paid for someone? (optional)")
+            }
+            if (more) {
+                if (!isIncome) {
+                    val catOwn = cat in Repo.ownCats
+                    Row(Modifier.fillMaxWidth().padding(top = 4.dp), verticalAlignment = Alignment.CenterVertically) {
+                        Column(Modifier.weight(1f)) {
+                            Text("Paid from my own money")
+                            Text(if (catOwn) "$cat is always your own" else "Left out of the allowance report",
+                                fontSize = 12.sp, color = MaterialTheme.colorScheme.onSurface.copy(alpha = 0.6f))
+                        }
+                        Switch(own || catOwn, { own = it }, enabled = !catOwn)
                     }
-                    if (showPeople) {
-                        Row(Modifier.horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                            known.forEach { n ->
-                                FilterChip(n in people, { if (n in people) people.remove(n) else people.add(n) }, { Text(n) })
+                    Spacer(Modifier.height(6.dp))
+                    if (existing == null) {
+                        TextButton(onClick = { showPeople = !showPeople }) {
+                            Text(if (showPeople) "Hide people" else "Paid for someone? (optional)")
+                        }
+                        if (showPeople) {
+                            Row(Modifier.horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                                known.forEach { n ->
+                                    FilterChip(n in people, { if (n in people) people.remove(n) else people.add(n) }, { Text(n) })
+                                }
+                            }
+                            Row(verticalAlignment = Alignment.CenterVertically) {
+                                OutlinedTextField(newName, { newName = it }, label = { Text("Add a name") }, singleLine = true,
+                                    modifier = Modifier.weight(1f))
+                                TextButton(enabled = newName.isNotBlank(), onClick = {
+                                    val n = newName.trim()
+                                    if (known.none { it.equals(n, true) }) known.add(0, n)
+                                    val real = known.first { it.equals(n, true) }
+                                    if (real !in people) people.add(real)
+                                    newName = ""
+                                }) { Text("Add") }
+                            }
+                            Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+                                Text("I had a share too", Modifier.weight(1f))
+                                Switch(inclMe, { inclMe = it })
+                            }
+                            if (people.isNotEmpty() && amt > 0) {
+                                val share = amt / (people.size + if (inclMe) 1 else 0)
+                                Text("Counts as ${money(share)} you covered for each of them.", fontSize = 13.sp,
+                                    color = MaterialTheme.colorScheme.primary)
                             }
                         }
-                        Row(verticalAlignment = Alignment.CenterVertically) {
-                            OutlinedTextField(newName, { newName = it }, label = { Text("Add a name") }, singleLine = true,
-                                modifier = Modifier.weight(1f))
-                            TextButton(enabled = newName.isNotBlank(), onClick = {
-                                val n = newName.trim()
-                                if (known.none { it.equals(n, true) }) known.add(0, n)
-                                val real = known.first { it.equals(n, true) }
-                                if (real !in people) people.add(real)
-                                newName = ""
-                            }) { Text("Add") }
-                        }
-                        Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
-                            Text("I had a share too", Modifier.weight(1f))
-                            Switch(inclMe, { inclMe = it })
-                        }
-                        if (people.isNotEmpty() && amt > 0) {
-                            val share = amt / (people.size + if (inclMe) 1 else 0)
-                            Text("Counts as ${money(share)} you covered for each of them.", fontSize = 13.sp,
-                                color = MaterialTheme.colorScheme.primary)
-                        }
+                    } else if (linked.isNotEmpty()) {
+                        Text("Paid for: ${linked.joinToString()}", fontSize = 13.sp,
+                            color = MaterialTheme.colorScheme.onSurface.copy(alpha = 0.6f))
                     }
-                } else if (linked.isNotEmpty()) {
-                    Text("Paid for: ${linked.joinToString()}", fontSize = 13.sp,
-                        color = MaterialTheme.colorScheme.onSurface.copy(alpha = 0.6f))
                 }
-                Spacer(Modifier.height(10.dp))
+                if (isIncome && existing == null) {
+                    Spacer(Modifier.height(8.dp))
+                    Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+                        Text("Spread it over time", Modifier.weight(1f))
+                        Switch(spread, { spread = it })
+                    }
+                    if (spread) {
+                        SpanInput(countText, { countText = it }, unit, { unit = it })
+                        Text(spreadPreview(amt, count, unit, System.currentTimeMillis()), fontSize = 13.sp,
+                            color = MaterialTheme.colorScheme.primary, modifier = Modifier.padding(top = 4.dp))
+                    }
+                }
             }
+            Spacer(Modifier.height(10.dp))
             Button(
                 onClick = {
                     if (spreading) {
@@ -312,10 +341,10 @@ fun BudgetDialog(key: String, onDone: () -> Unit) {
                     keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Decimal)
                 )
                 if (fromSpreads > 0) {
-                    Text("${money(fromSpreads)} already comes from money you spread over days.",
+                    Text("${money(fromSpreads)} already comes from money you spread over time.",
                         fontSize = 13.sp, color = MaterialTheme.colorScheme.primary, modifier = Modifier.padding(top = 6.dp))
                 }
-                TextButton(onClick = { spreading = true }) { Text("Spread an amount over days instead") }
+                TextButton(onClick = { spreading = true }) { Text("Spread an amount over time instead") }
             }
         },
         confirmButton = {

@@ -114,7 +114,6 @@ fun SpreadSection() {
     var defAmt by remember { mutableStateOf(numText(Repo.spreadDefaultAmount)) }
     val now = System.currentTimeMillis()
 
-    Section("Spread money over time")
     Repo.spreads.sortedByDescending { it.start }.forEach { sp ->
         val over = sp.end <= now
         Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
