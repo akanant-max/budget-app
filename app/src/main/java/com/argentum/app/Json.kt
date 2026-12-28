@@ -31,7 +31,7 @@ fun Repo.globalJson(): JSONObject = JSONObject().apply {
     put("currency", currency); put("dark", darkMode)
     put("remOn", reminderOn); put("remDay", reminderDay); put("remHour", reminderHour)
     put("lock", lockOn); put("nudgeOn", nudgeOn); put("nudgeMode", nudgeMode); put("autofillOn", autofillOn)
-    put("spreadDays", spreadDefaultDays); put("spreadAmount", spreadDefaultAmount)
+    put("spreadDays", spreadDefaultCount); put("spreadUnit", spreadDefaultUnit); put("spreadAmount", spreadDefaultAmount)
     put("customCats", JSONArray(customCats.toList())); put("loanRem", loanRemindersOn)
     put("active", activeId)
     put("profiles", JSONArray().also { a ->
@@ -48,7 +48,8 @@ fun Repo.loadGlobal(o: JSONObject) {
     reminderHour = o.optInt("remHour", 9); lockOn = o.optBoolean("lock", false)
     nudgeOn = o.optBoolean("nudgeOn", false); nudgeMode = o.optInt("nudgeMode", 0)
     autofillOn = o.optBoolean("autofillOn", false)
-    spreadDefaultDays = o.optInt("spreadDays", 30).coerceAtLeast(1)
+    spreadDefaultCount = o.optInt("spreadDays", 30).coerceAtLeast(1)
+    spreadDefaultUnit = o.optInt("spreadUnit", UNIT_DAYS)
     spreadDefaultAmount = o.optDouble("spreadAmount", 0.0)
     customCats.clear(); customCats.addAll(strings(o.optJSONArray("customCats")))
     loanRemindersOn = o.optBoolean("loanRem", true)
@@ -88,7 +89,7 @@ fun Repo.profileJson(): JSONObject = JSONObject().apply {
     })
     put("spreads", JSONArray().also { a ->
         spreads.forEach {
-            a.put(JSONObject().put("id", it.id).put("a", it.amount).put("d", it.days)
+            a.put(JSONObject().put("id", it.id).put("a", it.amount).put("c", it.count).put("u", it.unit)
                 .put("st", it.start).put("n", it.note))
         }
     })
@@ -146,7 +147,9 @@ fun Repo.loadProfile(o: JSONObject) {
     }
     o.optJSONArray("spreads")?.let { a ->
         for (i in 0 until a.length()) a.getJSONObject(i).let {
-            spreads.add(Spread(it.getLong("id"), it.getDouble("a"), it.getInt("d").coerceAtLeast(1),
+            // older saves only have "d" (a number of days)
+            val count = it.optInt("c", it.optInt("d", 1)).coerceAtLeast(1)
+            spreads.add(Spread(it.getLong("id"), it.getDouble("a"), count, it.optInt("u", UNIT_DAYS),
                 it.getLong("st"), it.optString("n")))
         }
     }

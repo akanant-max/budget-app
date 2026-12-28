@@ -100,7 +100,7 @@ fun LedgerScreen(onBack: () -> Unit) {
                 Repo.spreads.forEach { sp ->
                     val share = spreadShareFor(sp, key)
                     if (share > 0.005) Text(
-                        "Spread: ${money(share)} here, from ${money(sp.amount)} over ${sp.days} days" +
+                        "Spread: ${money(share)} here, from ${money(sp.amount)} over ${sp.label}" +
                             (if (sp.note.isNotBlank()) " · ${sp.note}" else ""),
                         fontSize = 13.sp, color = IncomeGreen, modifier = Modifier.padding(bottom = 4.dp)
                     )

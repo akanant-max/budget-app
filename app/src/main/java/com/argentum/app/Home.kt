@@ -140,7 +140,8 @@ fun TxnSheet(isIncome: Boolean, existing: Txn? = null, onDismiss: () -> Unit,
     var cat by remember { mutableStateOf(existing?.category ?: if (isIncome) "Income" else "Food") }
     // spreading added money over days
     var spread by remember { mutableStateOf(false) }
-    var daysText by remember { mutableStateOf(Repo.spreadDefaultDays.toString()) }
+    var countText by remember { mutableStateOf(Repo.spreadDefaultCount.toString()) }
+    var unit by remember { mutableStateOf(Repo.spreadDefaultUnit) }
     // paying for other people
     var showPeople by remember { mutableStateOf(false) }
     val people = remember { mutableStateListOf<String>() }
@@ -149,9 +150,9 @@ fun TxnSheet(isIncome: Boolean, existing: Txn? = null, onDismiss: () -> Unit,
     var inclMe by remember { mutableStateOf(true) }
 
     val amt = amountText.toDoubleOrNull() ?: 0.0
-    val days = daysText.toIntOrNull() ?: 0
+    val count = countText.toIntOrNull() ?: 0
     val spreading = isIncome && existing == null && spread
-    val effective = if (spreading) spreadShareNow(amt, days, System.currentTimeMillis()) else amt
+    val effective = if (spreading) spreadShareNow(amt, count, unit, System.currentTimeMillis()) else amt
     val key = Repo.currentKey()
     val bal = Repo.inHand(key) + (existing?.let { if (it.isIncome) -it.amount else it.amount } ?: 0.0)
     val after = if (isIncome) bal + effective else bal - effective
@@ -184,17 +185,12 @@ fun TxnSheet(isIncome: Boolean, existing: Txn? = null, onDismiss: () -> Unit,
             if (isIncome && existing == null) {
                 Spacer(Modifier.height(8.dp))
                 Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
-                    Text("Spread it over days", Modifier.weight(1f))
+                    Text("Spread it over time", Modifier.weight(1f))
                     Switch(spread, { spread = it })
                 }
                 if (spread) {
-                    OutlinedTextField(
-                        daysText, { daysText = it.filter { c -> c.isDigit() }.take(4) },
-                        label = { Text("Days") }, singleLine = true,
-                        keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number),
-                        modifier = Modifier.fillMaxWidth()
-                    )
-                    Text(spreadPreview(amt, days, System.currentTimeMillis()), fontSize = 13.sp,
+                    SpanInput(countText, { countText = it }, unit, { unit = it })
+                    Text(spreadPreview(amt, count, unit, System.currentTimeMillis()), fontSize = 13.sp,
                         color = MaterialTheme.colorScheme.primary, modifier = Modifier.padding(top = 4.dp))
                 }
             }
@@ -264,7 +260,7 @@ fun TxnSheet(isIncome: Boolean, existing: Txn? = null, onDismiss: () -> Unit,
             Button(
                 onClick = {
                     if (spreading) {
-                        Repo.addSpread(amt, days, System.currentTimeMillis(), note.trim())
+                        Repo.addSpread(amt, count, unit, System.currentTimeMillis(), note.trim())
                         onDismiss()
                     } else {
                         val t = Txn(existing?.id ?: System.nanoTime(), amt, isIncome, note.trim(), cat,
@@ -273,7 +269,7 @@ fun TxnSheet(isIncome: Boolean, existing: Txn? = null, onDismiss: () -> Unit,
                         onSave(t)
                     }
                 },
-                enabled = amt > 0 && (!spreading || days > 0), modifier = Modifier.fillMaxWidth().height(52.dp)
+                enabled = amt > 0 && (!spreading || count > 0), modifier = Modifier.fillMaxWidth().height(52.dp)
             ) {
                 Text(when {
                     existing != null -> "Save changes"

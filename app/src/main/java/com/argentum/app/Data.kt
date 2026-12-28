@@ -71,10 +71,36 @@ data class SplitExpense(
 
 fun who(n: String) = if (n == ME) "You" else n
 
-/** An amount spread evenly over a number of days from a start day (e.g. an advance meant to last 4 months). */
-data class Spread(val id: Long, val amount: Double, val days: Int, val start: Long, val note: String) {
-    val end get() = start + days * DAY_MS
-    val perDay get() = amount / days
+const val UNIT_DAYS = 0
+const val UNIT_WEEKS = 1
+const val UNIT_MONTHS = 2
+
+fun unitWord(unit: Int) = when (unit) { UNIT_WEEKS -> "week"; UNIT_MONTHS -> "month"; else -> "day" }
+
+/** e.g. "4 months", "1 week", "30 days" */
+fun spanLabel(count: Int, unit: Int) = "$count ${unitWord(unit)}" + if (count == 1) "" else "s"
+
+/** End of a span of [count] units from [start]. Months are calendar months, so 15 Jan + 3 months ends 15 Apr. */
+fun spreadEnd(start: Long, count: Int, unit: Int): Long = when (unit) {
+    UNIT_WEEKS -> start + count * 7 * DAY_MS
+    UNIT_MONTHS -> Calendar.getInstance().apply { timeInMillis = start; add(Calendar.MONTH, count) }.timeInMillis
+    else -> start + count * DAY_MS
+}
+
+/** the part of [amount], spread evenly over [s, e), that falls inside [ps, pe) */
+fun overlapShare(amount: Double, s: Long, e: Long, ps: Long, pe: Long): Double {
+    val len = (e - s).toDouble()
+    if (len <= 0) return 0.0
+    val overlap = (minOf(e, pe) - maxOf(s, ps)).coerceAtLeast(0L)
+    return amount * overlap / len
+}
+
+/** An amount spread evenly over [count] units (days, weeks or months) from a start day, e.g. an advance meant to last 4 months. */
+data class Spread(val id: Long, val amount: Double, val count: Int, val unit: Int, val start: Long, val note: String) {
+    val end get() = spreadEnd(start, count, unit)
+    /** what each unit (day, week or month) receives */
+    val perUnit get() = amount / count
+    val label get() = spanLabel(count, unit)
 }
 
 /** A treat or shared cost: someone paid for you (theyPaid) or you paid for them. */
@@ -116,7 +142,8 @@ object Repo {
     var nudgeOn by mutableStateOf(false)
     var nudgeMode by mutableStateOf(0) // 0 when I leave, 1 when I open
     var autofillOn by mutableStateOf(false)
-    var spreadDefaultDays by mutableStateOf(30)
+    var spreadDefaultCount by mutableStateOf(30)
+    var spreadDefaultUnit by mutableStateOf(UNIT_DAYS)
     var spreadDefaultAmount by mutableStateOf(0.0) // 0 = no default amount
     val customCats = mutableStateListOf<String>()
     var loanRemindersOn by mutableStateOf(true)
@@ -208,10 +235,7 @@ object Repo {
         if (key == POT) return spreads.sumOf { it.amount }
         val ps = periodStartMillis(key)
         val pe = periodEndMillis(key)
-        return spreads.sumOf { sp ->
-            val overlap = (minOf(sp.end, pe) - maxOf(sp.start, ps)).coerceAtLeast(0L)
-            sp.amount * overlap / (sp.days * DAY_MS).toDouble()
-        }
+        return spreads.sumOf { sp -> overlapShare(sp.amount, sp.start, sp.end, ps, pe) }
     }
 
     fun budgetFor(key: String): Double? {
@@ -297,9 +321,9 @@ object Repo {
     fun removeCustomCat(name: String) { customCats.remove(name); save() }
 
     // ---------- amounts spread over days ----------
-    fun addSpread(amount: Double, days: Int, start: Long, note: String) {
-        if (amount <= 0 || days <= 0) return
-        spreads.add(Spread(System.nanoTime(), amount, days, startOfDay(start), note))
+    fun addSpread(amount: Double, count: Int, unit: Int, start: Long, note: String) {
+        if (amount <= 0 || count <= 0) return
+        spreads.add(Spread(System.nanoTime(), amount, count, unit, startOfDay(start), note))
         save()
     }
 
