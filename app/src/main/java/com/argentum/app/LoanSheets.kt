@@ -30,8 +30,9 @@ fun LoanSheet(lent: Boolean, onDismiss: () -> Unit) {
     val amt = amountText.toDoubleOrNull() ?: 0.0
     val known = remember { Repo.loans.map { it.person.trim() }.filter { it.isNotEmpty() }.distinct().take(10) }
 
-    ModalBottomSheet(onDismissRequest = onDismiss) {
-        Column(Modifier.padding(horizontal = 20.dp).padding(bottom = 28.dp).verticalScroll(rememberScrollState())) {
+    ModalBottomSheet(onDismissRequest = onDismiss,
+        sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true)) {
+        Column(Modifier.imePadding().padding(horizontal = 20.dp).padding(bottom = 28.dp).verticalScroll(rememberScrollState())) {
             Text(if (lent) "I lent money" else "I borrowed money", fontSize = 20.sp, fontWeight = FontWeight.SemiBold)
             Spacer(Modifier.height(12.dp))
             OutlinedTextField(person, { person = it }, label = { Text(if (lent) "Lent to" else "Borrowed from") },
@@ -91,8 +92,9 @@ fun LoanDetailSheet(id: Long, onDismiss: () -> Unit) {
     val accent = if (loan.lent) IncomeGreen else Brown
     val amt = amountText.toDoubleOrNull() ?: 0.0
 
-    ModalBottomSheet(onDismissRequest = onDismiss) {
-        Column(Modifier.padding(horizontal = 20.dp).padding(bottom = 28.dp).verticalScroll(rememberScrollState())) {
+    ModalBottomSheet(onDismissRequest = onDismiss,
+        sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true)) {
+        Column(Modifier.imePadding().padding(horizontal = 20.dp).padding(bottom = 28.dp).verticalScroll(rememberScrollState())) {
             Text(loan.person, fontSize = 22.sp, fontWeight = FontWeight.SemiBold)
             Text(
                 (if (loan.lent) "Lent " else "Borrowed ") + money(loan.amount) + " on " + df.format(loan.time) +

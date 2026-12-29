@@ -152,8 +152,9 @@ private fun SplitExpenseSheet(onDismiss: () -> Unit) {
     var cat by remember { mutableStateOf("Food") }
     val amt = amountText.toDoubleOrNull() ?: 0.0
 
-    ModalBottomSheet(onDismissRequest = onDismiss) {
-        Column(Modifier.padding(horizontal = 20.dp).padding(bottom = 28.dp).verticalScroll(rememberScrollState())) {
+    ModalBottomSheet(onDismissRequest = onDismiss,
+        sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true)) {
+        Column(Modifier.imePadding().padding(horizontal = 20.dp).padding(bottom = 28.dp).verticalScroll(rememberScrollState())) {
             Text("Group expense", fontSize = 20.sp, fontWeight = FontWeight.SemiBold)
             Spacer(Modifier.height(10.dp))
             OutlinedTextField(

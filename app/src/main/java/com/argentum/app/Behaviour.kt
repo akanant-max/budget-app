@@ -21,5 +21,6 @@ fun BehaviourSection() {
     Section("Features")
     SwitchRow("Loans & split bills", Repo.showLoans) { Repo.showLoans = it; Repo.save() }
     SwitchRow("People (who paid for whom)", Repo.showPeople) { Repo.showPeople = it; Repo.save() }
+    SwitchRow("Pick the category from the note", Repo.autoCat) { Repo.autoCat = it; Repo.save() }
     SwitchRow("Category limit warnings", Repo.limitWarn) { Repo.limitWarn = it; Repo.save() }
 }

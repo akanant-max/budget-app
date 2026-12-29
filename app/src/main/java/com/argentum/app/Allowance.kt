@@ -141,8 +141,9 @@ fun AllowanceSheet(key: String, onDismiss: () -> Unit) {
     val r = allowanceReport(key)
     val text = allowanceText(r, itemised)
 
-    ModalBottomSheet(onDismissRequest = onDismiss) {
-        Column(Modifier.padding(horizontal = 20.dp).padding(bottom = 28.dp)) {
+    ModalBottomSheet(onDismissRequest = onDismiss,
+        sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true)) {
+        Column(Modifier.imePadding().padding(horizontal = 20.dp).padding(bottom = 28.dp)) {
             Text("Allowance report", fontSize = 20.sp, fontWeight = FontWeight.SemiBold)
             Text("Only essentials. Entries paid from your own money, money lent out and transfers are left out.",
                 fontSize = 12.sp, color = MaterialTheme.colorScheme.onSurface.copy(alpha = 0.6f))

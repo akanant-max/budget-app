@@ -154,6 +154,10 @@ fun TxnSheet(isIncome: Boolean, existing: Txn? = null, onDismiss: () -> Unit,
     var spread by remember { mutableStateOf(false) }
     var countText by remember { mutableStateOf(Repo.spreadDefaultCount.toString()) }
     var unit by remember { mutableStateOf(Repo.spreadDefaultUnit) }
+    var picked by remember { mutableStateOf(false) }
+    LaunchedEffect(note) {
+        if (Repo.autoCat && !isIncome && existing == null && !picked) cat = suggestCategory(note) ?: "Food"
+    }
     // extras stay folded unless the entry already uses one
     var more by remember { mutableStateOf(existing?.own == true) }
     // paying for other people
@@ -174,8 +178,10 @@ fun TxnSheet(isIncome: Boolean, existing: Txn? = null, onDismiss: () -> Unit,
     val afterFrac = if (total > 0) (after / total).toFloat().coerceIn(0f, 1f) else 0f
     val linked = existing?.let { e -> Repo.favors.filter { it.txnId == e.id }.map { it.person } } ?: emptyList()
 
-    ModalBottomSheet(onDismissRequest = onDismiss) {
-        Column(Modifier.padding(horizontal = 20.dp).padding(bottom = 28.dp).verticalScroll(rememberScrollState())) {
+    ModalBottomSheet(onDismissRequest = onDismiss,
+        sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true)) {
+        Column(Modifier.imePadding().padding(horizontal = 20.dp).padding(bottom = 16.dp)) {
+          Column(Modifier.weight(1f, fill = false).verticalScroll(rememberScrollState())) {
             Text(if (isIncome) "Add money" else "Spend", fontSize = 20.sp, fontWeight = FontWeight.SemiBold)
             if (Repo.profiles.size > 1) {
                 Text("in ${Repo.active.name}", fontSize = 13.sp, color = MaterialTheme.colorScheme.primary)
@@ -203,7 +209,7 @@ fun TxnSheet(isIncome: Boolean, existing: Txn? = null, onDismiss: () -> Unit,
             if (!isIncome) {
                 FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                     Repo.allCategories().forEach { c ->
-                        FilterChip(cat == c, { cat = c }, { Text(c) })
+                        FilterChip(cat == c, { cat = c; picked = true }, { Text(c) })
                     }
                 }
                 val extra = amt - (existing?.takeIf { it.category == cat }?.amount ?: 0.0)
@@ -285,6 +291,7 @@ fun TxnSheet(isIncome: Boolean, existing: Txn? = null, onDismiss: () -> Unit,
                     }
                 }
             }
+          }
             Spacer(Modifier.height(10.dp))
             Button(
                 onClick = {

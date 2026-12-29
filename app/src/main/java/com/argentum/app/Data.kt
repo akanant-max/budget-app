@@ -162,6 +162,7 @@ object Repo {
     var showLoans by mutableStateOf(true)
     var showPeople by mutableStateOf(true)
     var limitWarn by mutableStateOf(true)
+    var autoCat by mutableStateOf(true)
 
     // ---------- the active profile's data ----------
     val txns = mutableStateListOf<Txn>()

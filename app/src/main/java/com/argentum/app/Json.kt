@@ -35,7 +35,7 @@ fun Repo.globalJson(): JSONObject = JSONObject().apply {
     put("customCats", JSONArray(customCats.toList())); put("loanRem", loanRemindersOn)
     put("countLoans", countLoans); put("countSplit", countSplit); put("showSafe", showSafe)
     put("showScene", showScene); put("moodOn", moodOn); put("showLoans", showLoans)
-    put("showPeople", showPeople); put("limitWarn", limitWarn)
+    put("showPeople", showPeople); put("limitWarn", limitWarn); put("autoCat", autoCat)
     put("active", activeId)
     put("profiles", JSONArray().also { a ->
         profiles.forEach {
@@ -60,6 +60,7 @@ fun Repo.loadGlobal(o: JSONObject) {
     showSafe = o.optBoolean("showSafe", true); showScene = o.optBoolean("showScene", true)
     moodOn = o.optBoolean("moodOn", true); showLoans = o.optBoolean("showLoans", true)
     showPeople = o.optBoolean("showPeople", true); limitWarn = o.optBoolean("limitWarn", true)
+    autoCat = o.optBoolean("autoCat", true)
     o.optJSONArray("profiles")?.let { a ->
         profiles.clear()
         for (i in 0 until a.length()) a.getJSONObject(i).let {
