@@ -198,7 +198,7 @@ fun ExchangeSheet(initialPerson: String, onDismiss: () -> Unit) {
     var amountText by remember { mutableStateOf("") }
     var note by remember { mutableStateOf("") }
     var logSpend by remember { mutableStateOf(true) }
-    var cat by remember { mutableStateOf("Food") }
+    var cat by remember { mutableStateOf("Other") }
     val known = remember { Repo.knownPeople() }
     val amt = amountText.toDoubleOrNull() ?: 0.0
 

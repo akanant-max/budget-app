@@ -149,14 +149,14 @@ fun TxnSheet(isIncome: Boolean, existing: Txn? = null, onDismiss: () -> Unit,
     }
     var note by remember { mutableStateOf(existing?.note ?: initialNote) }
     var own by remember { mutableStateOf(existing?.own ?: false) }
-    var cat by remember { mutableStateOf(existing?.category ?: if (isIncome) "Income" else "Food") }
+    var cat by remember { mutableStateOf(existing?.category ?: if (isIncome) "Income" else "Other") }
     // spreading added money over days
     var spread by remember { mutableStateOf(false) }
     var countText by remember { mutableStateOf(Repo.spreadDefaultCount.toString()) }
     var unit by remember { mutableStateOf(Repo.spreadDefaultUnit) }
     var picked by remember { mutableStateOf(false) }
     LaunchedEffect(note) {
-        if (Repo.autoCat && !isIncome && existing == null && !picked) cat = suggestCategory(note) ?: "Food"
+        if (Repo.autoCat && !isIncome && existing == null && !picked) cat = suggestCategory(note) ?: "Other"
     }
     // extras stay folded unless the entry already uses one
     var more by remember { mutableStateOf(existing?.own == true) }

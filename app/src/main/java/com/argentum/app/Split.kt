@@ -149,7 +149,7 @@ private fun SplitExpenseSheet(onDismiss: () -> Unit) {
     var payer by remember { mutableStateOf(ME) }
     val among = remember { mutableStateListOf<String>().apply { addAll(everyone) } }
     var logIt by remember { mutableStateOf(true) }
-    var cat by remember { mutableStateOf("Food") }
+    var cat by remember { mutableStateOf("Other") }
     val amt = amountText.toDoubleOrNull() ?: 0.0
 
     ModalBottomSheet(onDismissRequest = onDismiss,

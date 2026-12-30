@@ -14,8 +14,8 @@ private fun words(s: String) = s.lowercase().split(Regex("[^\\p{L}\\p{N}]+")).fi
 
 /**
  * The category a note most likely belongs to, or null if nothing matches.
- * Food is the preselected chip, so a past Food entry is weak evidence: any other past choice wins,
- * then the keyword list, then past entries.
+ * Other is the preselected chip and Food used to be, so past entries under either are weak evidence:
+ * any other past choice wins, then the keyword list, then past entries.
  */
 fun suggestCategory(note: String): String? {
     val w = words(note)
@@ -25,7 +25,7 @@ fun suggestCategory(note: String): String? {
     val text = note.trim()
     val same = past.filter { it.note.trim().equals(text, ignoreCase = true) }
     val similar = same.ifEmpty { past.filter { words(it.note).any { x -> x in w } } }
-    similar.firstOrNull { it.category != "Food" }?.let { return it.category }
+    similar.firstOrNull { it.category != "Food" && it.category != "Other" }?.let { return it.category }
     KEYWORDS.entries.firstOrNull { (cat, keys) -> cat in cats && keys.any { it in w } }?.let { return it.key }
     return similar.firstOrNull()?.category
 }
