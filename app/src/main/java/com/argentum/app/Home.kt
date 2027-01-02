@@ -90,12 +90,24 @@ fun HomeScreen(onLedger: () -> Unit, onReport: () -> Unit, onSettings: () -> Uni
                     Text(if (details) "Hide details ▴" else "Details ▾", color = faint, fontSize = 14.sp,
                         modifier = Modifier.clickable { details = !details }.padding(12.dp))
                     if (details) {
-                        DetailLine("Budget", money(Repo.opening(key)))
+                        val monthly = key != POT
+                        DetailLine(if (monthly) "This month's budget" else "Budget", money(Repo.budgetFor(key) ?: 0.0))
+                        val prev = Repo.prevKey(key)
+                        if (monthly && Repo.budgetFor(prev) != null) {
+                            val month = java.text.SimpleDateFormat("MMM", java.util.Locale.getDefault())
+                                .format(java.util.Date(Repo.periodStartMillis(prev)))
+                            if (Repo.rollover) {
+                                DetailLine("Rolled over from $month", "+ " + money(Repo.opening(key) - (Repo.budgetFor(key) ?: 0.0)))
+                            } else {
+                                DetailLine("$month leftover (rollover off)", money(Repo.remaining(prev).coerceAtLeast(0.0)))
+                            }
+                        }
                         DetailLine("Added", "+ " + money(Repo.earned(key)))
                         DetailLine("Spent", "− " + money(Repo.spent(key)))
                         Repo.asideItems(key).forEach { a ->
                             DetailLine(a.label + (a.date?.let { " · ${fmtDate(it)}" } ?: ""), "− " + money(a.amount))
                         }
+                        DetailLine("In hand", money(Repo.inHand(key)))
                     }
                 }
             }
